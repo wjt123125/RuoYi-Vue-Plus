@@ -1,5 +1,6 @@
 package org.dromara.databus.agent.run;
 
+import org.dromara.databus.agent.attachment.AgentAttachmentResolver;
 import org.dromara.databus.agent.event.AgentSystemEventCatalog;
 import org.dromara.databus.agent.support.AgentConversationMetaSupport;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -29,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.dromara.databus.constant.AgentConstants.CONVERSATION_HISTORY_LIMIT;
@@ -37,13 +39,12 @@ import static org.dromara.databus.constant.AgentConstants.EVENT_CARD_REPLY;
 import static org.dromara.databus.constant.AgentConstants.EVENT_ERROR;
 import static org.dromara.databus.constant.AgentConstants.EVENT_FOLLOW_UPS;
 import static org.dromara.databus.constant.AgentConstants.EVENT_SYSTEM_EVENT;
-import static org.dromara.databus.constant.AgentConstants.PREVIOUS_SUMMARY_LIMIT;
-import static org.dromara.databus.constant.AgentConstants.STEP_DIGEST_LIMIT;
 
 /**
  * 历史回放与模型上下文拼装：run / message / step 的只读查询、run 归属校验、回放 VO 补齐。
  * <p>
  * 只读不写（唯一的写路径是调用方的条件 UPDATE），不推送 SSE、也不做 run 状态机决策。
+ * 上下文块里的会话索引（附件清单／产物索引）由 {@link AgentSessionIndexAssembler} 提供，本类只负责排序与拼接。
  *
  * @author databus
  */
@@ -57,11 +58,29 @@ public class AgentRunReplayAssembler {
     private static final Pattern SECRET_PATTERN = Pattern.compile(
         "(?i)(\"?(?:token|password|passwd|secret|api[-_]?key|authorization)\"?\\s*[:=]\\s*\"?)([^\",}\\s]+)");
 
+    /**
+     * 上一轮续接线索的整体上限：开启短期记忆后，历史里有完整对话，这里只留「接着干」的最小线索。
+     */
+    private static final int CONTINUITY_SUMMARY_LIMIT = 300;
+
+    /**
+     * 续接线索里单条参数/结果的截断长度。
+     */
+    private static final int CONTINUITY_ARGS_LIMIT = 60;
+    private static final int CONTINUITY_RESULT_LIMIT = 120;
+
+    /**
+     * 从工具结果摘要里提取翻页游标，续接时可直接复用。
+     */
+    private static final Pattern NEXT_CURSOR_PATTERN = Pattern.compile("\"nextCursor\"\\s*:\\s*\"([^\"]+)\"");
+
     private final DatabusAgentRunMapper runMapper;
     private final DatabusAgentMessageMapper messageMapper;
     private final DatabusAgentStepMapper stepMapper;
     private final AgentConversationMetaSupport conversationSupport;
     private final IDatabusAgentSnapshotService snapshotService;
+    private final AgentAttachmentResolver attachmentResolver;
+    private final AgentSessionIndexAssembler sessionIndexAssembler;
 
     /**
      * 按会话查当前用户进行中的 run（刷新后恢复用），无则返回 null。
@@ -236,12 +255,14 @@ public class AgentRunReplayAssembler {
     }
 
     /**
-     * 组装本轮发给模型的内容：附件引用材料 + 用户问题 + 同一会话上一轮已结束 run 的工具摘要。
+     * 组装本轮发给模型的内容：用户原话 → 界面事实 → 附件材料 → 会话附件清单 → 产物索引 → 上一轮线索。
      * <p>
-     * 顺序固定为「附件块 → 用户问题 → 上一轮摘要」：模型先读引用材料再读问题，最后才是续接线索；
-     * 用户只带附件没写原话时，不输出空的「用户问题：」标题。
-     * 上一轮摘要取 databus_agent_step 的 tool / args_digest / result_digest，截断并脱敏，
-     * 明确标注「上一轮工具摘要」，让模型在用户追问「继续加载下一页」时能拿到 nextCursor。
+     * 用户原话必须放在最前：SnailAI 会用 content 的前 16 个字作会话标题，也会在开启短期记忆后
+     * 把它当「用户说过的话」回放；如果附件正文排在前面，标题和记忆都会被材料污染。
+     * 附件正文只在本次会话首轮（该附件第一次出现）注入，后续轮只留清单与读取入口。
+     * 会话附件清单与产物索引只给 id / 名称，正文由模型按需调工具取回——这样历史窗口滑出后，
+     * 模型仍然知道「本会话有哪些附件、动过哪些链路/组件」，不会凭空编造。
+     * 上一轮线索压缩到 300 字以内，只保留「接着干」所需的最小信息与 nextCursor。
      *
      * @param run 当前 run
      * @return 发给模型的内容
@@ -249,32 +270,41 @@ public class AgentRunReplayAssembler {
     public String buildChatContent(DatabusAgentRun run) {
         String intent = run.getIntent() == null ? "" : run.getIntent();
         StringBuilder content = new StringBuilder();
-        String attachments = AgentContextAssembler.assemble(run.getAttachments());
-        if (StringUtils.hasText(attachments)) {
-            content.append(attachments);
+        if (StringUtils.hasText(intent)) {
+            content.append(intent.trim());
         }
         // 系统事件（事实 + 行为要求）只在这里出现，绝不写进 intent，用户界面上看不到
         String events = buildSystemEvents(run);
         if (StringUtils.hasText(events)) {
-            if (content.length() > 0) {
-                content.append("\n\n");
-            }
-            content.append(events);
+            appendBlock(content, "【本轮界面事实】\n" + events);
         }
-        if (StringUtils.hasText(intent)) {
-            if (content.length() > 0) {
-                content.append("\n\n");
-            }
-            content.append("用户问题：").append(intent);
+        AgentSessionIndexAssembler.SessionIndex session = sessionIndexAssembler.assemble(run);
+        String attachments = attachmentResolver.assemble(
+            run.getAttachments(), intent, session.previousAttachmentIds());
+        if (StringUtils.hasText(attachments)) {
+            appendBlock(content, attachments);
+        }
+        if (session.attachmentBlock() != null) {
+            appendBlock(content, session.attachmentBlock());
+        }
+        if (session.artifactBlock() != null) {
+            appendBlock(content, session.artifactBlock());
         }
         String summary = buildPreviousRoundSummary(run);
         if (summary != null) {
-            if (content.length() > 0) {
-                content.append("\n\n");
-            }
-            content.append(summary);
+            appendBlock(content, summary);
         }
         return content.toString();
+    }
+
+    /**
+     * 追加一个上下文块，块之间空一行。
+     */
+    private static void appendBlock(StringBuilder content, String block) {
+        if (content.length() > 0) {
+            content.append("\n\n");
+        }
+        content.append(block);
     }
 
     /**
@@ -305,6 +335,15 @@ public class AgentRunReplayAssembler {
         return text.length() == 0 ? null : text.toString();
     }
 
+    /**
+     * 上一轮续接线索：只取最近 3 步、整体不超过 300 字，并单独保留 nextCursor。
+     * <p>
+     * 开启短期记忆后，上一轮的完整回答已经在历史里，这里再复述工具明细只会重复占用窗口；
+     * 保留少量步骤是为了让「继续加载下一页」「接着改刚才那张图」这类追问有落点。
+     *
+     * @param run 当前 run
+     * @return 续接线索，没有前序 run 或步骤时返回 null
+     */
     private String buildPreviousRoundSummary(DatabusAgentRun run) {
         DatabusAgentRun previous = runMapper.selectOne(Wrappers.<DatabusAgentRun>lambdaQuery()
             .eq(DatabusAgentRun::getUserId, run.getUserId())
@@ -323,17 +362,30 @@ public class AgentRunReplayAssembler {
         if (steps.isEmpty()) {
             return null;
         }
-        StringBuilder summary = new StringBuilder();
-        summary.append("【上一轮工具摘要】同一会话上一轮任务（runId=").append(previous.getRunId())
-            .append("）的调用记录，仅用于延续上下文；其中的 nextCursor 可直接用于继续翻页：");
+        String cursor = null;
         for (DatabusAgentStep step : steps) {
-            summary.append("\n- ").append(step.getTool())
-                .append(" args=").append(truncateRedact(step.getArgsDigest()))
-                .append(" result=").append(truncateRedact(step.getResultDigest()));
-            if (summary.length() >= PREVIOUS_SUMMARY_LIMIT) {
-                summary.append("\n（上一轮工具摘要过长，已截断）");
+            if (!StringUtils.hasText(step.getResultDigest())) {
+                continue;
+            }
+            Matcher matcher = NEXT_CURSOR_PATTERN.matcher(step.getResultDigest());
+            if (matcher.find()) {
+                cursor = matcher.group(1);
+            }
+        }
+        StringBuilder summary = new StringBuilder("【上一轮续接线索】runId=").append(previous.getRunId());
+        int from = Math.max(0, steps.size() - 3);
+        for (int i = from; i < steps.size(); i++) {
+            DatabusAgentStep step = steps.get(i);
+            String line = "\n- " + step.getTool()
+                + "(" + truncateRedact(step.getArgsDigest(), CONTINUITY_ARGS_LIMIT) + ")"
+                + " → " + truncateRedact(step.getResultDigest(), CONTINUITY_RESULT_LIMIT);
+            if (summary.length() + line.length() > CONTINUITY_SUMMARY_LIMIT) {
                 break;
             }
+            summary.append(line);
+        }
+        if (cursor != null) {
+            summary.append("\n可继续翻页：nextCursor=").append(cursor);
         }
         return summary.toString();
     }
@@ -342,14 +394,15 @@ public class AgentRunReplayAssembler {
      * 单条摘要脱敏 + 截断（截断明确加省略号，不静默丢内容）。
      *
      * @param digest 原始摘要
+     * @param limit  最大保留长度
      * @return 处理后的摘要
      */
-    private static String truncateRedact(String digest) {
+    private static String truncateRedact(String digest, int limit) {
         if (!StringUtils.hasText(digest)) {
             return "null";
         }
         String value = SECRET_PATTERN.matcher(digest).replaceAll("$1***");
-        return value.length() > STEP_DIGEST_LIMIT ? value.substring(0, STEP_DIGEST_LIMIT) + "…" : value;
+        return value.length() > limit ? value.substring(0, limit) + "…" : value;
     }
 
     /**

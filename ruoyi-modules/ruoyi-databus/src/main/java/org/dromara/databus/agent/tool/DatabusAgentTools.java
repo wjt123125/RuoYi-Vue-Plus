@@ -33,6 +33,7 @@ import static org.dromara.databus.constant.AgentConstants.PERMISSION_ADD;
 import static org.dromara.databus.constant.AgentConstants.PERMISSION_RUN;
 import static org.dromara.databus.constant.AgentConstants.PERMISSION_WRITE;
 import static org.dromara.databus.constant.AgentConstants.TOOL_ASK_USER;
+import static org.dromara.databus.constant.AgentConstants.TOOL_ATTACHMENT_READ;
 import static org.dromara.databus.constant.AgentConstants.TOOL_CHAIN_DRAFT_SAVE;
 import static org.dromara.databus.constant.AgentConstants.TOOL_CHAIN_GET;
 import static org.dromara.databus.constant.AgentConstants.TOOL_CHAIN_RUN;
@@ -75,6 +76,7 @@ public class DatabusAgentTools {
     private final AgentCardChannel cardChannel;
     private final AgentToolDispatcher toolExecution;
     private final AgentQueryToolSupport searchSupport;
+    private final AgentAttachmentToolSupport attachmentSupport;
     private final AgentChainDraftToolSupport chainDraftSupport;
     private final AgentChainRunToolSupport chainRunSupport;
     private final AgentComponentDraftToolSupport componentDraftSupport;
@@ -101,6 +103,28 @@ public class DatabusAgentTools {
         args.put("cursor", cursor);
         return toolExecution.execute(TOOL_CHAIN_SEARCH, args,
             ctx -> searchSupport.doChainSearch(ctx, keyword, pageSize, cursor));
+    }
+
+    /**
+     * 读取本会话附件的正文（只读）。
+     *
+     * @param attachmentId 附件 id
+     * @param query        想从文档里找的内容
+     * @return JSON 结果
+     */
+    @AgentToolStep(title = "读取附件", target = "attachmentId")
+    @Tool(name = TOOL_ATTACHMENT_READ, description = "读取本会话附件的文档正文（只读）。"
+        + "上下文里的附件清单只给标题，正文已在前序轮次提供过或文档较长时，用本工具按 attachmentId 取回；"
+        + "query 传想找的内容可让长文档只返回相关段落，返回的 truncated=true 表示仍是节选。"
+        + "身份由服务端会话绑定，只能读当前会话的附件。")
+    public String attachmentRead(
+        @ToolParam(description = "附件 id，取上下文附件清单里的 attachmentId") Long attachmentId,
+        @ToolParam(description = "想从文档里找的内容，留空按文档顺序取", required = false) String query) {
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("attachmentId", attachmentId);
+        args.put("query", query);
+        return toolExecution.execute(TOOL_ATTACHMENT_READ, args,
+            ctx -> attachmentSupport.doAttachmentRead(ctx, attachmentId, query));
     }
 
     /**

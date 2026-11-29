@@ -129,3 +129,13 @@ create table if not exists databus_agent_approval_setting (
     primary key (id),
     unique key uk_approval_conv (conversation_id)
 ) engine=innodb comment = 'AI 会话级操作审批模式';
+
+-- ----------------------------
+-- SnailAI 智能体配置补丁（databus 侧维护，勿写进若依自带的 ry_ai.sql，避免同步上游时被覆盖）
+-- 9001「数据总线助手」由管理台创建，全新库中不存在该行，此时影响 0 行，可安全重复执行。
+-- 开启短期记忆：跨 run 复用 sai_agent_conversation_record，解决「换一轮就失忆」。
+-- 前置条件：先部署并重启带 content 瘦身的新代码，再执行本 UPDATE，
+--   否则旧代码注入的附件正文会作为 user 原话被反复回放，污染历史。
+-- 回滚：UPDATE sai_agent SET memory_enabled = 0, short_term_memory_size = 20 WHERE id = 9001;
+-- ----------------------------
+UPDATE sai_agent SET memory_enabled = 1, short_term_memory_size = 30 WHERE id = 9001;

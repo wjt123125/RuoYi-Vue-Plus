@@ -10,11 +10,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.regex.Pattern;
 
-import static org.dromara.databus.constant.AgentConstants.MAX_ARGS_LEN;
-import static org.dromara.databus.constant.AgentConstants.MAX_ERROR_LEN;
-import static org.dromara.databus.constant.AgentConstants.MAX_REJECT_LEN;
-import static org.dromara.databus.constant.AgentConstants.MAX_RESULT_LEN;
-
 /**
  * 工具调用审计统一入口（方案 §十五 守卫 ⑦）。
  * <p>
@@ -33,6 +28,26 @@ public class AgentStepRecorder {
      */
     private static final Pattern SECRET_FIELD = Pattern.compile(
         "(?i)\"(password|passwd|pwd|token|secret|api_?key|access_?key|secret_?key|credentials?)\"\\s*:\\s*\"[^\"]*\"");
+
+    /**
+     * 工具入参落库截断长度
+     */
+    private static final int MAX_ARGS_LEN = 2000;
+
+    /**
+     * 工具结果落库截断长度
+     */
+    private static final int MAX_RESULT_LEN = 4000;
+
+    /**
+     * 工具异常落库截断长度
+     */
+    private static final int MAX_ERROR_LEN = 2000;
+
+    /**
+     * 拒绝原因落库截断长度
+     */
+    private static final int MAX_REJECT_LEN = 200;
 
     private final DatabusAgentRunMapper runMapper;
     private final DatabusAgentStepMapper stepMapper;

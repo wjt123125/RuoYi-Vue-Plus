@@ -24,7 +24,6 @@ import java.util.List;
 
 import static org.dromara.databus.constant.AgentConstants.ACTION_CONFIRM;
 import static org.dromara.databus.constant.AgentConstants.EVENT_CARD_REPLY;
-import static org.dromara.databus.constant.AgentConstants.SINGLE_RUNNING;
 
 /**
  * 工具身份守卫（方案 §十五 守卫 ②–⑤）。
@@ -38,6 +37,11 @@ import static org.dromara.databus.constant.AgentConstants.SINGLE_RUNNING;
 @Component
 @RequiredArgsConstructor
 public class AgentGuard {
+
+    /**
+     * 同一会话同时只允许一条 RUNNING：多于一条就无法确定调用身份
+     */
+    private static final int SINGLE_RUNNING = 1;
 
     private final DatabusAgentRunMapper runMapper;
     private final DatabusAgentMessageMapper messageMapper;

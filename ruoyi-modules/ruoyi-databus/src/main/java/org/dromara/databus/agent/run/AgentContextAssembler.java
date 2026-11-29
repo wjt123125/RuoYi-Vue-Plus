@@ -8,6 +8,7 @@ import org.springframework.util.StringUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 把前端结构化附件装配成给模型看的文本块。
@@ -42,19 +43,43 @@ public final class AgentContextAssembler {
         "compile-error", "编译报错",
         "chain", "链路",
         "component", "组件",
-        "chat", "会话消息"
+        "chat", "会话消息",
+        "image", "图片",
+        "document", "文档",
+        "pasted-text", "粘贴文本"
     );
 
     private AgentContextAssembler() {
     }
 
     /**
-     * 装配附件文本块。
+     * 装配附件文本块：文档正文按附件 id 注入。
+     * <p>
+     * 文档正文的挑选与预算控制在上游（{@code AgentAttachmentResolver} + {@code AgentContextBudget}）
+     * 完成，这里只负责排版；因此注入正文不参与 {@link #ITEM_LIMIT} / {@link #BLOCK_LIMIT}
+     * 的截断——否则超预算选段的结果会被二次砍掉。
      *
      * @param attachmentsJson databus_agent_run.attachments 里的 JSON 数组，可为空
-     * @return 给模型看的文本块；没有有效附件或 JSON 不合法时返回 null（不抛异常，附件坏了不该阻断对话）
+     * @param documentBodies  附件 id → 已按预算处理过的文档正文，可为空
+     * @return 给模型看的文本块；没有有效附件或 JSON 不合法时返回 null
      */
-    public static String assemble(String attachmentsJson) {
+    public static String assemble(String attachmentsJson, Map<String, String> documentBodies) {
+        return assemble(attachmentsJson, documentBodies, Set.of());
+    }
+
+    /**
+     * 装配上下文文本块，并标记「正文已在本次会话前序轮次注入过」的附件。
+     * <p>
+     * 这类附件只留标题与读取入口，不再重复注入正文——开启短期记忆后，重复的正文会
+     * 作为用户原文被反复回放，几轮就把窗口占满。
+     *
+     * @param attachmentsJson 附件 JSON
+     * @param documentBodies  附件 id → 已按预算处理过的文档正文
+     * @param omittedBodyIds  不再重复注入正文的附件 id（附件主键）
+     * @return 给模型看的文本块；没有有效附件或 JSON 不合法时返回 null
+     */
+    public static String assemble(String attachmentsJson, Map<String, String> documentBodies,
+                                  Set<Long> omittedBodyIds) {
         List<AgentContextItemBo> items;
         try {
             items = JsonUtils.parseArray(attachmentsJson, AgentContextItemBo.class);
@@ -71,11 +96,15 @@ public final class AgentContextAssembler {
             if (item == null) {
                 continue;
             }
-            String text = renderItem(rendered + 1, item);
+            String injected = injectedBody(item, documentBodies);
+            boolean omitted = item.getMedia() != null && item.getMedia().getAttachmentId() != null
+                && omittedBodyIds != null && omittedBodyIds.contains(item.getMedia().getAttachmentId());
+            String text = renderItem(rendered + 1, item, injected, omitted);
             if (!StringUtils.hasText(text)) {
                 continue;
             }
-            if (block.length() > 0 && block.length() + text.length() + 2 > BLOCK_LIMIT) {
+            boolean bulk = StringUtils.hasText(injected);
+            if (!bulk && block.length() > 0 && block.length() + text.length() + 2 > BLOCK_LIMIT) {
                 // 半条附件比没有更糟：模型会把截断处的半句话当事实，所以整条停在这里
                 block.append("\n\n（其余 ").append(items.size() - rendered).append(" 条上下文已省略）");
                 return block.toString();
@@ -90,13 +119,28 @@ public final class AgentContextAssembler {
     }
 
     /**
+     * 取得一条附件的注入正文。
+     *
+     * @param item           附件
+     * @param documentBodies 附件 id → 文档正文
+     * @return 文档正文；非文档或没有正文时返回 null
+     */
+    private static String injectedBody(AgentContextItemBo item, Map<String, String> documentBodies) {
+        if (!"document".equalsIgnoreCase(item.getType())) {
+            return null;
+        }
+        return documentBodies == null ? null : documentBodies.get(item.getId());
+    }
+
+    /**
      * 渲染一条附件：来源说明 → 用户评论 → 原文（资源引用不出原文，只附标识）。
      *
-     * @param index 展示序号（从 1 开始）
-     * @param item  附件
+     * @param index    展示序号（从 1 开始）
+     * @param item     附件
+     * @param injected 上游注入的正文（文档类），可为 null
      * @return 渲染结果
      */
-    private static String renderItem(int index, AgentContextItemBo item) {
+    private static String renderItem(int index, AgentContextItemBo item, String injected, boolean bodyOmitted) {
         String typeName = typeName(item.getType());
         String title = firstText(item.getTitle(), item.getPreview(), typeName);
         StringBuilder text = new StringBuilder();
@@ -107,8 +151,10 @@ public final class AgentContextAssembler {
             text.append('\n').append(source);
         }
 
+        boolean image = "image".equalsIgnoreCase(item.getType());
+        boolean document = "document".equalsIgnoreCase(item.getType());
         boolean resource = "resource".equalsIgnoreCase(item.getKind());
-        if (resource) {
+        if (resource && !image && !document) {
             String mark = resourceMark(item.getPayload());
             if (mark != null) {
                 text.append('\n').append(mark);
@@ -117,7 +163,20 @@ public final class AgentContextAssembler {
         if (StringUtils.hasText(item.getNote())) {
             text.append("\n我的评论：").append(item.getNote().trim());
         }
-        if (!resource) {
+        if (image) {
+            text.append("\n（该图片已随消息作为附件发送，可直接查看）");
+        } else if (document) {
+            if (bodyOmitted) {
+                text.append("\n（正文已在本会话前序轮次提供，不再重复注入；需要重看请调用 ")
+                    .append("databus_attachment_read，attachmentId=")
+                    .append(item.getMedia() == null ? "" : item.getMedia().getAttachmentId())
+                    .append("）");
+            } else if (StringUtils.hasText(injected)) {
+                text.append("\n正文：\n").append(injected);
+            } else {
+                text.append("\n（文档正文暂不可用，可能尚未解析完成）");
+            }
+        } else if (!resource) {
             Excerpt excerpt = renderExcerpt(item.getPayload());
             if (excerpt != null) {
                 text.append('\n').append(excerpt.header()).append('\n').append(excerpt.body());
@@ -125,7 +184,8 @@ public final class AgentContextAssembler {
         }
 
         String result = text.toString();
-        if (result.length() > ITEM_LIMIT) {
+        // 注入的文档正文已由上游按预算控好长度，不能再按单条上限二次截断
+        if (!StringUtils.hasText(injected) && result.length() > ITEM_LIMIT) {
             result = result.substring(0, ITEM_LIMIT) + "\n（已截断）";
         }
         return result;

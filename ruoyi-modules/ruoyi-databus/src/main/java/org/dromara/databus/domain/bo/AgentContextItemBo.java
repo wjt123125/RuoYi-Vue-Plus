@@ -32,7 +32,8 @@ public class AgentContextItemBo implements Serializable {
     private String kind;
 
     /**
-     * provider 键：terminal-run / preview-run / compile-error / chain / component
+     * provider 键：terminal-run / preview-run / compile-error / chain / component /
+     * image / document / pasted-text
      */
     private String type;
 
@@ -68,5 +69,10 @@ public class AgentContextItemBo implements Serializable {
      * 去重键：来源锚点 + 文本位置
      */
     private String fingerprint;
+
+    /**
+     * 文件类附件的媒体信息；上下文卡片（链路/组件/日志等）为空。
+     */
+    private AgentAttachmentMediaBo media;
 
 }

@@ -13,6 +13,7 @@ import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.common.satoken.utils.LoginHelper;
 import org.dromara.databus.agent.event.AgentCard;
 import org.dromara.databus.agent.event.AgentCardChannel;
+import org.dromara.databus.agent.attachment.AgentAttachmentResolver;
 import org.dromara.databus.agent.support.AgentConversationMetaSupport;
 import org.dromara.databus.agent.event.AgentError;
 import org.dromara.databus.agent.support.AgentErrorResolver;
@@ -38,6 +39,7 @@ import org.dromara.databus.domain.vo.AgentRunVo;
 import org.dromara.databus.enums.AgentRunStatusEnum;
 import org.dromara.databus.mapper.DatabusAgentMessageMapper;
 import org.dromara.databus.mapper.DatabusAgentRunMapper;
+import org.dromara.databus.service.IAgentAttachmentService;
 import org.dromara.databus.service.IDatabusAgentRunService;
 import org.dromara.databus.service.IDatabusAgentSnapshotService;
 import org.dromara.system.api.model.LoginUser;
@@ -58,12 +60,10 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.dromara.databus.constant.AgentConstants.ACTION_CANCEL;
-import static org.dromara.databus.constant.AgentConstants.DEFAULT_CONVERSATION_LIMIT;
 import static org.dromara.databus.constant.AgentConstants.EVENT_CARD;
 import static org.dromara.databus.constant.AgentConstants.EVENT_CARD_REPLY;
 import static org.dromara.databus.constant.AgentConstants.EVENT_SYSTEM_EVENT;
 import static org.dromara.databus.constant.AgentConstants.MAX_CARD_FREE_TEXT;
-import static org.dromara.databus.constant.AgentConstants.MAX_CONVERSATION_LIMIT;
 
 /**
  * AI agent 任务服务实现。
@@ -80,6 +80,16 @@ import static org.dromara.databus.constant.AgentConstants.MAX_CONVERSATION_LIMIT
 @ConditionalOnProperty(prefix = "snail-ai.open-api", name = "enabled", havingValue = "true")
 public class DatabusAgentRunServiceImpl implements IDatabusAgentRunService {
 
+    /**
+     * 会话列表默认返回条数
+     */
+    private static final int DEFAULT_CONVERSATION_LIMIT = 50;
+
+    /**
+     * 会话列表单次最多返回条数
+     */
+    private static final int MAX_CONVERSATION_LIMIT = 100;
+
     private final DatabusAgentRunMapper runMapper;
     private final DatabusAgentMessageMapper messageMapper;
     private final AgentStepRecorder stepRecorder;
@@ -94,6 +104,8 @@ public class DatabusAgentRunServiceImpl implements IDatabusAgentRunService {
     private final AgentRunRollbackSupport rollbackSupport;
     private final AgentIdentityResolver identityResolver;
     private final IDatabusAgentSnapshotService snapshotService;
+    private final AgentAttachmentResolver attachmentResolver;
+    private final IAgentAttachmentService attachmentService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -124,6 +136,8 @@ public class DatabusAgentRunServiceImpl implements IDatabusAgentRunService {
         ResolvedCardReply cardReply = bo.getCardReply() == null
             ? null : resolveCardReply(userId, conversationId, bo.getCardReply());
         DatabusAgentRun run = createRun(userId, loginUser, conversationId, buildIntent(bo, cardReply), attachments);
+        // 附件回填 run/会话归属：发出后不再是孤儿，过期清理不会误收
+        attachmentService.bindToRun(run.getRunId(), conversationId, attachments);
         // 卡片回执落库：工具层据此判定 userConfirmed，模型自报的 true 不单独作数（运行时 §16）
         if (cardReply != null) {
             streamSink.appendMessage(run.getRunId(), EVENT_CARD_REPLY, null,
@@ -392,6 +406,8 @@ public class DatabusAgentRunServiceImpl implements IDatabusAgentRunService {
             // 跨 run 续接：本轮附件 + 原话 + 上一轮工具摘要（含 nextCursor 等关键词），否则「继续加载下一页」拿不到游标
             String content = replayAssembler.buildChatContent(run);
             request.setContent(content);
+            // 图片附件交给 SnailAI 多模态：文本块里只有占位说明，真正的图在 attachments 里
+            request.setAttachments(attachmentResolver.chatAttachments(run.getAttachments()));
             // 装配规则会演进，把本次实际发送的内容留一份快照，事后才能回答「模型当时看到了什么」
             runMapper.update(null, Wrappers.<DatabusAgentRun>lambdaUpdate()
                 .eq(DatabusAgentRun::getRunId, run.getRunId())

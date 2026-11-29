@@ -38,7 +38,6 @@ import static org.dromara.databus.constant.AgentConstants.ERROR_REQUIRE_APPROVAL
 import static org.dromara.databus.constant.AgentConstants.ERROR_RUNTIME;
 import static org.dromara.databus.constant.AgentConstants.ERROR_TIMEOUT;
 import static org.dromara.databus.constant.AgentConstants.ERROR_VALIDATION;
-import static org.dromara.databus.constant.AgentConstants.MAX_CHECK_VALUE_BYTES;
 import static org.dromara.databus.constant.AgentConstants.MAX_ERROR_TEXT;
 import static org.dromara.databus.constant.AgentConstants.MAX_NODE_ERRORS;
 import static org.dromara.databus.constant.AgentConstants.MAX_OUTPUT_VALUE_BYTES;
@@ -57,6 +56,11 @@ import static org.dromara.databus.constant.CommonConstants.STATUS_DRAFT;
 @Component
 @RequiredArgsConstructor
 public class AgentChainRunToolSupport {
+
+    /**
+     * 校验值回传上限（字节）：预期值 / 实际值只回片段，完整值留在执行记录里
+     */
+    private static final int MAX_CHECK_VALUE_BYTES = 512;
 
     private final AgentGuard agentGuard;
     private final IDatabusChainService chainService;

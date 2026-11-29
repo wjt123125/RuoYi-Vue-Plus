@@ -189,6 +189,11 @@ public final class AgentConstants {
 
     public static final String TOOL_ASK_USER = "databus_ask_user";
 
+    /**
+     * 读取本会话附件正文（按问题相关度节选）
+     */
+    public static final String TOOL_ATTACHMENT_READ = "databus_attachment_read";
+
     /* ---------------- 权限码 ---------------- */
 
     /**
@@ -237,7 +242,7 @@ public final class AgentConstants {
      */
     public static final String ERROR_REQUIRE_APPROVAL = "REQUIRE_APPROVAL";
 
-    /* ---------------- 工具与记录的阈值 ---------------- */
+    /* ---------------- 回给模型的内容上限与会话窗口 ---------------- */
 
     /**
      * 单次最多回给模型的节点错误条数
@@ -255,64 +260,16 @@ public final class AgentConstants {
     public static final int MAX_OUTPUT_VALUE_BYTES = 4096;
 
     /**
-     * 校验值回传上限（字节）
+     * 分页上限：检索工具一次最多回给模型的行数
      */
-    public static final int MAX_CHECK_VALUE_BYTES = 512;
-
-    public static final int DEFAULT_PAGE_SIZE = 10;
-
     public static final int MAX_PAGE_SIZE = 20;
 
     /**
-     * 工具入参落库截断长度
-     */
-    public static final int MAX_ARGS_LEN = 2000;
-
-    /**
-     * 工具结果落库截断长度
-     */
-    public static final int MAX_RESULT_LEN = 4000;
-
-    /**
-     * 工具异常落库截断长度
-     */
-    public static final int MAX_ERROR_LEN = 2000;
-
-    /**
-     * 拒绝原因落库截断长度
-     */
-    public static final int MAX_REJECT_LEN = 200;
-
-    /**
-     * run 标题截断长度
-     */
-    public static final int TITLE_LIMIT = 200;
-
-    /**
-     * 上一轮工具摘要带入下轮的长度上限
-     */
-    public static final int PREVIOUS_SUMMARY_LIMIT = 4000;
-
-    /**
-     * 单个工具步骤摘要长度
-     */
-    public static final int STEP_DIGEST_LIMIT = 500;
-
-    /**
-     * 会话历史条数上限
+     * 一次会话回放 / 索引回看的 run 条数上限：回放列表与会话索引必须用同一窗口
      */
     public static final int CONVERSATION_HISTORY_LIMIT = 50;
 
-    public static final int DEFAULT_CONVERSATION_LIMIT = 50;
-
-    public static final int MAX_CONVERSATION_LIMIT = 100;
-
     /* ---------------- 其他 ---------------- */
-
-    /**
-     * 同一用户同一会话只允许一条 RUNNING（植入侧以此判定冲突）
-     */
-    public static final int SINGLE_RUNNING = 1;
 
     /**
      * SnailAI 调用成功返回码

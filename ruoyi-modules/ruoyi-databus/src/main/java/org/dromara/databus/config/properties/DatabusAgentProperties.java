@@ -65,4 +65,87 @@ public class DatabusAgentProperties {
      */
     private int maxOutputBytes = 16384;
 
+    /**
+     * 会话附件配置：上传、解析、上下文预算与清理。
+     */
+    private Attachment attachment = new Attachment();
+
+    /**
+     * 会话附件配置项。
+     */
+    @Data
+    public static class Attachment {
+
+        /**
+         * 附件原文件落盘目录（本地存储，仅文档类）。
+         */
+        private String storageDir = "./upload/databus-agent";
+
+        /**
+         * 单个附件大小上限（MB）。
+         */
+        private int maxSizeMb = 10;
+
+        /**
+         * 单条消息图片数量上限，与 SnailAI 的 3 张保持一致。
+         */
+        private int maxImagesPerMessage = 3;
+
+        /**
+         * 模型上下文窗口（token）。SnailAI 只配了 maxTokens（输出上限），
+         * 没有窗口字段，这个分母必须由我们给出。
+         */
+        private int contextWindow = 128000;
+
+        /**
+         * 输出预留 token。
+         */
+        private int outputReserve = 4096;
+
+        /**
+         * 系统提示 / 工具定义 / 历史对话的固定开销（token），经验值。
+         */
+        private int fixedOverhead = 8000;
+
+        /**
+         * 文档全文注入的预算比例（相对可用窗口）。
+         */
+        private double inlineRatio = 0.4;
+
+        /**
+         * 长文本粘贴折叠阈值（字符）。
+         */
+        private int pasteThresholdChars = 2000;
+
+        /**
+         * 长文本粘贴折叠阈值（行）。
+         */
+        private int pasteThresholdLines = 50;
+
+        /**
+         * 未发出消息的孤儿附件保留小时数。
+         */
+        private int orphanHours = 24;
+
+        /**
+         * 是否优先调用 Docling 解析 PDF / Office（失败自动降级到本地解析）。
+         */
+        private boolean doclingEnabled = true;
+
+        /**
+         * Docling 服务地址。
+         */
+        private String doclingUrl = "http://127.0.0.1:5100";
+
+        /**
+         * Docling 单文件解析超时（秒）。
+         */
+        private int doclingTimeoutSeconds = 120;
+
+        /**
+         * Docling 健康检查超时（毫秒）。
+         */
+        private int doclingHealthTimeoutMs = 1500;
+    }
+
 }

@@ -73,6 +73,13 @@
             <artifactId>ruoyi-common-excel</artifactId>
         </dependency>
 
+        <!-- PDF 文本解析：Docling 不可用时的本地降级引擎（POI 由 fesod-sheet 传递引入） -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.7</version>
+        </dependency>
+
         <!-- 安全模块 -->
         <dependency>
             <groupId>org.dromara</groupId>

@@ -32,7 +32,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
-import static org.dromara.databus.constant.AgentConstants.DEFAULT_PAGE_SIZE;
 import static org.dromara.databus.constant.AgentConstants.MAX_PAGE_SIZE;
 import static org.dromara.databus.constant.CommonConstants.TEMPLATE_FLAG_YES;
 
@@ -47,6 +46,11 @@ import static org.dromara.databus.constant.CommonConstants.TEMPLATE_FLAG_YES;
 @Component
 @RequiredArgsConstructor
 public class AgentQueryToolSupport {
+
+    /**
+     * 检索工具未指定 pageSize 时的默认条数
+     */
+    private static final int DEFAULT_PAGE_SIZE = 10;
 
     /**
      * 表结构查询单次最多取回的行数（表清单 / 字段清单共用）

@@ -60,3 +60,7 @@ application-ga.yml
 # 数据总线连接器包落盘目录（application.yml 的 databus.connector.package-dir）
 # 里面是上传/装载产生的 {artifact}-{version}.zip、manifest.json 与驱动 jar，属运行时产物，不入库
 /plugins/
+
+# 附件本地落盘目录（application.yml 的 ruoyi.profile / 上传根目录）
+# 里面是会话附件原件，属运行时数据，不入库
+/upload/

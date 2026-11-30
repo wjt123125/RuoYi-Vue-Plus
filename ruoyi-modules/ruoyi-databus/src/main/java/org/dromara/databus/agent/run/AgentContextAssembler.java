@@ -55,7 +55,7 @@ public final class AgentContextAssembler {
     /**
      * 装配附件文本块：文档正文按附件 id 注入。
      * <p>
-     * 文档正文的挑选与预算控制在上游（{@code AgentAttachmentResolver} + {@code AgentContextBudget}）
+     * 文档正文的挑选与预算控制在上游（{@code DatabusAgentAttachmentResolver} + {@code AgentContextBudget}）
      * 完成，这里只负责排版；因此注入正文不参与 {@link #ITEM_LIMIT} / {@link #BLOCK_LIMIT}
      * 的截断——否则超预算选段的结果会被二次砍掉。
      *

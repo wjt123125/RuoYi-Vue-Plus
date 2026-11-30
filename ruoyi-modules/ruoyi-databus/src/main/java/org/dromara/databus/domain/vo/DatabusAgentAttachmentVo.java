@@ -11,7 +11,7 @@ import java.io.Serializable;
  * @author databus
  */
 @Data
-public class AgentAttachmentVo implements Serializable {
+public class DatabusAgentAttachmentVo implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -62,13 +62,13 @@ public class AgentAttachmentVo implements Serializable {
     private String parseEngine;
 
     /**
-     * 状态：READY / FAILED。
+     * 状态：PARSING / READY / FAILED。
      */
     private String status;
 
     /**
-     * 失败原因（status=FAILED 时有值）。
+     * 解析失败原因（status=FAILED 时有值）。
      */
-    private String errorMessage;
+    private String failReason;
 
 }

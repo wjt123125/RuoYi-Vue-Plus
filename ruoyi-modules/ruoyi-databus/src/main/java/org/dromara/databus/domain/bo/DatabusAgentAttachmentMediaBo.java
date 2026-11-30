@@ -14,7 +14,7 @@ import java.io.Serializable;
  * @author databus
  */
 @Data
-public class AgentAttachmentMediaBo implements Serializable {
+public class DatabusAgentAttachmentMediaBo implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;

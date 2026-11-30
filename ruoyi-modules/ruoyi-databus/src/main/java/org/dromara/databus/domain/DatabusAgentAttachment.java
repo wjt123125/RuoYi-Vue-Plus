@@ -37,7 +37,7 @@ public class DatabusAgentAttachment extends BaseEntity {
     private String conversationId;
 
     /**
-     * 归属 run；消息发出后回填，未发出时为空。
+     * 首次引用的 run；归属与孤儿判定以引用表为准。
      */
     private String runId;
 
@@ -77,6 +77,11 @@ public class DatabusAgentAttachment extends BaseEntity {
     private Long fileSize;
 
     /**
+     * 内容 sha256；同用户、同类型、同内容可直接复用解析结果与存储 key。
+     */
+    private String contentHash;
+
+    /**
      * 解析引擎：DOCLING / LOCAL / NONE。
      */
     private String parseEngine;
@@ -92,9 +97,14 @@ public class DatabusAgentAttachment extends BaseEntity {
     private Integer tokenCount;
 
     /**
-     * 状态：UPLOADING / PARSING / READY / FAILED / DELETED。
+     * 状态：PARSING / READY / FAILED。
      */
     private String status;
+
+    /**
+     * 解析失败原因；仅 status=FAILED 时有值。
+     */
+    private String failReason;
 
     /**
      * 清理判定时间：孤儿附件或软删会话的残留按此字段回收。

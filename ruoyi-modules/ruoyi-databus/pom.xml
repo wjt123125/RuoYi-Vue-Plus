@@ -17,6 +17,15 @@
     </description>
 
     <dependencies>
+        <!-- POI 5.5.1（经 fesod-sheet 传递引入）要求 commons-io ≥2.21，但 ruoyi-admin 的依赖调解
+             只认层级最近的 liteflow-core 带来的 2.14.0，运行时报 NoSuchMethodError：
+             BoundedInputStream.builder()。这里声明为直接依赖把版本抬到 2.21.0；
+             升级框架后可复核是否还需要 -->
+        <dependency>
+            <groupId>commons-io</groupId>
+            <artifactId>commons-io</artifactId>
+            <version>2.21.0</version>
+        </dependency>
         <!-- 通用工具 -->
         <dependency>
             <groupId>org.dromara</groupId>
@@ -135,6 +144,12 @@
         <dependency>
             <groupId>org.dromara</groupId>
             <artifactId>ruoyi-common-push</artifactId>
+        </dependency>
+
+        <!-- 对象存储：会话附件原文件（图片/文档）统一存 S3 兼容存储，桶配置取自 sys_oss_config -->
+        <dependency>
+            <groupId>org.dromara</groupId>
+            <artifactId>ruoyi-common-oss</artifactId>
         </dependency>
 
         <!-- JSONPath：DatabusContext 内部持 jayway DocumentContext，完整 JSONPath 读写；版本由 spring-boot-dependencies 管理 -->

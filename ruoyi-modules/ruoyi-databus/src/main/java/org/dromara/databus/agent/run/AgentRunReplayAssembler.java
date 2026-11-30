@@ -1,6 +1,6 @@
 package org.dromara.databus.agent.run;
 
-import org.dromara.databus.agent.attachment.AgentAttachmentResolver;
+import org.dromara.databus.agent.attachment.DatabusAgentAttachmentResolver;
 import org.dromara.databus.agent.event.AgentSystemEventCatalog;
 import org.dromara.databus.agent.support.AgentConversationMetaSupport;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -79,7 +79,7 @@ public class AgentRunReplayAssembler {
     private final DatabusAgentStepMapper stepMapper;
     private final AgentConversationMetaSupport conversationSupport;
     private final IDatabusAgentSnapshotService snapshotService;
-    private final AgentAttachmentResolver attachmentResolver;
+    private final DatabusAgentAttachmentResolver attachmentResolver;
     private final AgentSessionIndexAssembler sessionIndexAssembler;
 
     /**

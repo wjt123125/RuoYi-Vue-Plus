@@ -22,7 +22,7 @@ import java.util.Map;
  */
 @Component
 @RequiredArgsConstructor
-public class AgentAttachmentToolSupport {
+public class DatabusAgentAttachmentToolSupport {
 
     private static final String STATUS_READY = "READY";
 

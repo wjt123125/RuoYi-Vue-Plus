@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.databus.agent.run.AgentContextAssembler;
 import org.dromara.databus.domain.DatabusAgentAttachment;
-import org.dromara.databus.domain.bo.AgentAttachmentMediaBo;
+import org.dromara.databus.domain.bo.DatabusAgentAttachmentMediaBo;
 import org.dromara.databus.domain.bo.AgentContextItemBo;
 import org.dromara.databus.mapper.DatabusAgentAttachmentMapper;
 import org.springframework.stereotype.Component;
@@ -31,7 +31,7 @@ import java.util.Set;
  */
 @Component
 @RequiredArgsConstructor
-public class AgentAttachmentResolver {
+public class DatabusAgentAttachmentResolver {
 
     private static final String TYPE_IMAGE = "image";
     private static final String TYPE_DOCUMENT = "document";
@@ -85,7 +85,7 @@ public class AgentAttachmentResolver {
             if (item == null || !TYPE_IMAGE.equalsIgnoreCase(item.getType())) {
                 continue;
             }
-            AgentAttachmentMediaBo media = item.getMedia();
+            DatabusAgentAttachmentMediaBo media = item.getMedia();
             if (media == null || !StringUtils.hasText(media.getResourceId())) {
                 continue;
             }

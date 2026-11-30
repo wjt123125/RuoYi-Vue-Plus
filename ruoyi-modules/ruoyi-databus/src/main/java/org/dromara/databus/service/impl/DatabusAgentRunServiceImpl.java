@@ -13,7 +13,7 @@ import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.common.satoken.utils.LoginHelper;
 import org.dromara.databus.agent.event.AgentCard;
 import org.dromara.databus.agent.event.AgentCardChannel;
-import org.dromara.databus.agent.attachment.AgentAttachmentResolver;
+import org.dromara.databus.agent.attachment.DatabusAgentAttachmentResolver;
 import org.dromara.databus.agent.support.AgentConversationMetaSupport;
 import org.dromara.databus.agent.event.AgentError;
 import org.dromara.databus.agent.support.AgentErrorResolver;
@@ -39,7 +39,7 @@ import org.dromara.databus.domain.vo.AgentRunVo;
 import org.dromara.databus.enums.AgentRunStatusEnum;
 import org.dromara.databus.mapper.DatabusAgentMessageMapper;
 import org.dromara.databus.mapper.DatabusAgentRunMapper;
-import org.dromara.databus.service.IAgentAttachmentService;
+import org.dromara.databus.service.IDatabusAgentAttachmentService;
 import org.dromara.databus.service.IDatabusAgentRunService;
 import org.dromara.databus.service.IDatabusAgentSnapshotService;
 import org.dromara.system.api.model.LoginUser;
@@ -104,8 +104,8 @@ public class DatabusAgentRunServiceImpl implements IDatabusAgentRunService {
     private final AgentRunRollbackSupport rollbackSupport;
     private final AgentIdentityResolver identityResolver;
     private final IDatabusAgentSnapshotService snapshotService;
-    private final AgentAttachmentResolver attachmentResolver;
-    private final IAgentAttachmentService attachmentService;
+    private final DatabusAgentAttachmentResolver attachmentResolver;
+    private final IDatabusAgentAttachmentService attachmentService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)

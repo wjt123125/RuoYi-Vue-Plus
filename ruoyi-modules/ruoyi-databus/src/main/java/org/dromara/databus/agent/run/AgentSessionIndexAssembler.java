@@ -2,7 +2,7 @@ package org.dromara.databus.agent.run;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
-import org.dromara.databus.agent.attachment.AgentAttachmentResolver;
+import org.dromara.databus.agent.attachment.DatabusAgentAttachmentResolver;
 import org.dromara.databus.domain.DatabusAgentMessage;
 import org.dromara.databus.domain.DatabusAgentRun;
 import org.dromara.databus.domain.DatabusChain;
@@ -58,7 +58,7 @@ public class AgentSessionIndexAssembler {
     private final DatabusAgentRunMapper runMapper;
     private final DatabusAgentMessageMapper messageMapper;
     private final DatabusChainMapper chainMapper;
-    private final AgentAttachmentResolver attachmentResolver;
+    private final DatabusAgentAttachmentResolver attachmentResolver;
 
     /**
      * 拼装当前会话的索引信息。

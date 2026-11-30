@@ -66,10 +66,11 @@ spring:
   # 文件上传
   servlet:
     multipart:
-      # 单个文件大小
-      max-file-size: 10MB
+      # 单个文件大小：传输层兜底，必须高于业务上限（databus.agent.attachment.max-size-mb=10），
+      # 否则超限文件在 Jetty 解析 multipart 阶段就被中断，业务校验没机会返回「附件不能超过 10MB」
+      max-file-size: 50MB
       # 设置总上传的文件大小
-      max-request-size: 20MB
+      max-request-size: 60MB
   mvc:
     # 设置静态资源路径 防止所有请求都去查静态资源
     static-path-pattern: /static/**

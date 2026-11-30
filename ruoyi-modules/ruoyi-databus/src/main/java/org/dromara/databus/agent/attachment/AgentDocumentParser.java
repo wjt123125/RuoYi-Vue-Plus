@@ -29,7 +29,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * 文档解析器：把 PDF / Word / Excel / HTML / 纯文本解析成 Markdown 或纯文本。
@@ -41,8 +40,8 @@ import java.util.Set;
  *   <li>LOCAL —— 进程内 PDFBox / POI / 纯文本解码，同步、无外部依赖，但不含 OCR，
  *       复杂版式会丢。</li>
  * </ul>
- * 默认 PDF / Office 先试 Docling，失败或不可用自动降级到 LOCAL，并在结果里标明解析引擎，
- * 前端据此提示「已降级解析，版式可能丢失」。
+ * 类型分组与是否 Docling 优先都取自 {@code databus.agent.attachment.types} 注册表：文档组先试 Docling，
+ * 失败或不可用自动降级到 LOCAL，并在结果里标明解析引擎，前端据此提示「已降级解析，版式可能丢失」。
  *
  * @author databus
  */
@@ -69,19 +68,8 @@ public class AgentDocumentParser {
      */
     private static final long HEALTH_CACHE_MILLIS = 60_000L;
 
-    /**
-     * 这些后缀走 Docling 优先。
-     */
-    private static final Set<String> RICH_TYPES = Set.of("pdf", "docx", "xlsx");
-
-    /**
-     * 这些后缀直接本地解码，没必要启 Docling。
-     */
-    private static final Set<String> PLAIN_TYPES = Set.of(
-        "txt", "md", "markdown", "csv", "tsv", "json", "log", "sql", "xml",
-        "yaml", "yml", "properties", "html", "htm");
-
     private final DatabusAgentProperties properties;
+    private final DatabusAttachmentTypeRegistry typeRegistry;
 
     private volatile boolean doclingAvailable;
     private volatile long doclingCheckedAt;
@@ -96,11 +84,13 @@ public class AgentDocumentParser {
      */
     public ParsedDocument parse(byte[] bytes, String fileName, String mimeType) {
         String ext = extensionOf(fileName, mimeType);
-        if (PLAIN_TYPES.contains(ext)) {
-            return new ParsedDocument(toPlainText(bytes, ext), ENGINE_LOCAL);
+        DatabusAgentProperties.AttachmentType type = typeRegistry.require(ext, mimeType);
+        if (typeRegistry.isImage(type)) {
+            throw new ServiceException("图片附件无需解析正文");
         }
-        if (!RICH_TYPES.contains(ext)) {
-            throw new ServiceException("暂不支持该文件类型：" + ext + "，请上传 PDF / Word / Excel / 文本类文件");
+        // 文本类与文档类的分界由注册表决定：只有文档组才值得启 Docling
+        if (!typeRegistry.doclingFirst(type)) {
+            return new ParsedDocument(toPlainText(bytes, ext), ENGINE_LOCAL);
         }
         if (isDoclingEnabled() && isDoclingAvailable()) {
             try {
@@ -186,11 +176,17 @@ public class AgentDocumentParser {
     }
 
     private String submit(String baseUrl, File file, int timeoutSeconds) {
-        HttpResponse response = HttpRequest.post(baseUrl + ASYNC_CONVERT_PATH)
+        HttpRequest request = HttpRequest.post(baseUrl + ASYNC_CONVERT_PATH)
             .form("files", file)
             .form("to_formats", FORMAT_MARKDOWN)
             .form("do_ocr", "true")
-            .form("do_table_structure", "true")
+            .form("do_table_structure", "true");
+        // 未确认部署端支持哪种引擎时保持为空，沿用服务端默认，避免猜错导致任务直接失败
+        String ocrEngine = properties.getAttachment().getDoclingOcrEngine();
+        if (StrUtil.isNotBlank(ocrEngine)) {
+            request.form("ocr_engine", ocrEngine.trim());
+        }
+        HttpResponse response = request
             .timeout(timeoutSeconds * 1000)
             .execute();
         if (!response.isOk()) {

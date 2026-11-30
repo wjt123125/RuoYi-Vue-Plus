@@ -73,6 +73,6 @@ public class AgentContextItemBo implements Serializable {
     /**
      * 文件类附件的媒体信息；上下文卡片（链路/组件/日志等）为空。
      */
-    private AgentAttachmentMediaBo media;
+    private DatabusAgentAttachmentMediaBo media;
 
 }

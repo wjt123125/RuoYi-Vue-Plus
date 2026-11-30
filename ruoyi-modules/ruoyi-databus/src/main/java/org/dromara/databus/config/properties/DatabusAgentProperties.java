@@ -4,6 +4,8 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 /**
  * AI 助手配置（databus.agent.*）。
  * <p>
@@ -77,14 +79,14 @@ public class DatabusAgentProperties {
     public static class Attachment {
 
         /**
-         * 附件原文件落盘目录（本地存储，仅文档类）。
-         */
-        private String storageDir = "./upload/databus-agent";
-
-        /**
-         * 单个附件大小上限（MB）。
+         * 单个附件大小上限（MB），作为类型未单独配置限额时的兜底值。
          */
         private int maxSizeMb = 10;
+
+        /**
+         * 允许上传的附件类型与限额：前后端共用同一份注册表，前端 accept 也由此生成。
+         */
+        private List<AttachmentType> types = defaultTypes();
 
         /**
          * 单条消息图片数量上限，与 SnailAI 的 3 张保持一致。
@@ -146,6 +148,68 @@ public class DatabusAgentProperties {
          * Docling 健康检查超时（毫秒）。
          */
         private int doclingHealthTimeoutMs = 1500;
+
+        /**
+         * Docling OCR 引擎（如 easyocr / rapidocr / tesseract），空值则不显式指定、沿用服务端默认。
+         * <p>
+         * 必须按实际部署的 Docling Serve 支持的引擎填写，未确认前保持为空。
+         */
+        private String doclingOcrEngine;
+
+        /**
+         * 默认类型注册表：图片 / 文档 / 文本。
+         *
+         * @return 默认类型
+         */
+        private static List<AttachmentType> defaultTypes() {
+            return List.of(
+                type("image", "图片", "jpg,jpeg,png,webp", "image/jpeg,image/png,image/webp", 10),
+                type("document", "文档", "pdf,docx,xlsx", "", 50),
+                type("text", "文本",
+                    "txt,md,markdown,csv,tsv,json,log,sql,xml,yaml,yml,properties,html,htm", "", 5));
+        }
+
+        private static AttachmentType type(String group, String label, String exts, String mimeTypes, int maxSizeMb) {
+            AttachmentType type = new AttachmentType();
+            type.setGroup(group);
+            type.setLabel(label);
+            type.setExts(exts);
+            type.setMimeTypes(mimeTypes);
+            type.setMaxSizeMb(maxSizeMb);
+            return type;
+        }
+    }
+
+    /**
+     * 允许的附件类型。
+     */
+    @Data
+    public static class AttachmentType {
+
+        /**
+         * 分组：image / document / text。image 走视觉模型，其余按文档解析。
+         */
+        private String group;
+
+        /**
+         * 前端展示名称。
+         */
+        private String label;
+
+        /**
+         * 允许的扩展名，逗号分隔。
+         */
+        private String exts;
+
+        /**
+         * 允许的 MIME，逗号分隔；可空，用于按 MIME 兜底识别。
+         */
+        private String mimeTypes;
+
+        /**
+         * 该类型单个文件大小上限（MB）；&lt;=0 时用 attachment.max-size-mb 兜底。
+         */
+        private int maxSizeMb;
     }
 
 }

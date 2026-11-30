@@ -76,7 +76,7 @@ public class DatabusAgentTools {
     private final AgentCardChannel cardChannel;
     private final AgentToolDispatcher toolExecution;
     private final AgentQueryToolSupport searchSupport;
-    private final AgentAttachmentToolSupport attachmentSupport;
+    private final DatabusAgentAttachmentToolSupport attachmentSupport;
     private final AgentChainDraftToolSupport chainDraftSupport;
     private final AgentChainRunToolSupport chainRunSupport;
     private final AgentComponentDraftToolSupport componentDraftSupport;

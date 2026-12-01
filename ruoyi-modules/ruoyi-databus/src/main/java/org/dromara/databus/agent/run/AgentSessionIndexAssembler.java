@@ -222,7 +222,9 @@ public class AgentSessionIndexAssembler {
                 text.append("\n- （其余 ").append(latest.size() - count).append(" 项已省略）");
                 break;
             }
-            StringBuilder line = new StringBuilder("\n- ").append(describe(artifact, chains.get(artifact.chainId())));
+            // 组件草稿没有 chainId；不能拿 null 去查 Map.of()，不可变集合会因 null key 抛 NPE
+            DatabusChain chain = artifact.chainId() == null ? null : chains.get(artifact.chainId());
+            StringBuilder line = new StringBuilder("\n- ").append(describe(artifact, chain));
             if (artifact.time() != null) {
                 line.append("（").append(TIME_FORMATTER.format(artifact.time())).append("）");
             }

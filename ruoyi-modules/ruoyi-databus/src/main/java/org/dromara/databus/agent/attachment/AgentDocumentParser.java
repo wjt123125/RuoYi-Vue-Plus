@@ -7,9 +7,6 @@ import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -29,19 +26,20 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * 文档解析器：把 PDF / Word / Excel / HTML / 纯文本解析成 Markdown 或纯文本。
  * <p>
  * 两条引擎：
  * <ul>
- *   <li>DOCLING —— 外部 Docling Serve（与 SnailAI 用的是同一个服务）。扫描件、复杂表格、
- *       图片型 PDF 都靠它，产出 Markdown 质量最好；</li>
- *   <li>LOCAL —— 进程内 PDFBox / POI / 纯文本解码，同步、无外部依赖，但不含 OCR，
- *       复杂版式会丢。</li>
+ *   <li>DOCLING —— 外部 Docling Serve。PDF 一律走它：电子页读原生文本层，图片区域按需 OCR，
+ *       坏文本层可逐页整页 OCR；</li>
+ *   <li>LOCAL —— 进程内 POI / 纯文本解码，同步、无外部依赖。PDF 不允许降级到本地，
+ *       否则图片型 PDF 只会得到图片占位符，形成「假成功」。</li>
  * </ul>
- * 类型分组与是否 Docling 优先都取自 {@code databus.agent.attachment.types} 注册表：文档组先试 Docling，
- * 失败或不可用自动降级到 LOCAL，并在结果里标明解析引擎，前端据此提示「已降级解析，版式可能丢失」。
+ * 解析结果还要过质量闸门，按 quality-gate 分三档：off 只判空串；empty 再判结构（去掉图片占位符后
+ * 是否还有正文）；confidence 再校验置信度（有 OCR 看 ocr_score，纯文本层 PDF 看 parse_score）。
  *
  * @author databus
  */
@@ -61,7 +59,23 @@ public class AgentDocumentParser {
     private static final String TASK_STATUS_FIELD = "task_status";
     private static final String STATUS_SUCCESS = "success";
     private static final String STATUS_FAILURE = "failure";
+    private static final String STATUS_TIMEOUT = "timeout";
     private static final String FORMAT_MARKDOWN = "md";
+
+    private static final String QUALITY_GATE_OFF = "off";
+    private static final String QUALITY_GATE_CONFIDENCE = "confidence";
+
+    /**
+     * 图片/HTML 占位与 Docling 的图片标记：判空时先剥离，避免 "Image 1" 被当成正文。
+     */
+    private static final Pattern PLACEHOLDER = Pattern.compile(
+        "<!--.*?-->|!\\[[^\\]]*]\\([^)]*\\)|<img[^>]*>|\\bImage\\s+\\d+\\b",
+        Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+    /**
+     * Markdown 标记与空白：判空时忽略。
+     */
+    private static final Pattern MARKDOWN_NOISE = Pattern.compile("[#>*_`~\\-\\[\\]()|\\\\\\s]+");
 
     /**
      * Docling 健康检查结果的缓存时间：避免每次上传都打一次 /health。
@@ -90,19 +104,39 @@ public class AgentDocumentParser {
         }
         // 文本类与文档类的分界由注册表决定：只有文档组才值得启 Docling
         if (!typeRegistry.doclingFirst(type)) {
-            return new ParsedDocument(toPlainText(bytes, ext), ENGINE_LOCAL);
+            String text = toPlainText(bytes, ext);
+            checkQuality(text, null, null);
+            return new ParsedDocument(text, ENGINE_LOCAL);
         }
+        boolean pdf = "pdf".equals(ext);
         if (isDoclingEnabled() && isDoclingAvailable()) {
             try {
-                String markdown = convertByDocling(bytes, fileName);
-                if (StrUtil.isNotBlank(markdown)) {
-                    return new ParsedDocument(markdown, ENGINE_DOCLING);
+                DoclingResult result = convertByDocling(bytes, fileName);
+                if (pdf) {
+                    checkQuality(result.markdown(), result.ocrScore(), result.parseScore());
+                    return new ParsedDocument(result.markdown(), ENGINE_DOCLING);
                 }
+                if (StrUtil.isNotBlank(result.markdown())) {
+                    return new ParsedDocument(result.markdown(), ENGINE_DOCLING);
+                }
+            } catch (ServiceException e) {
+                if (pdf) {
+                    throw e;
+                }
+                log.warn("Docling 解析失败，降级到本地解析：file={}, err={}", fileName, e.getMessage());
             } catch (Exception e) {
+                // PDF 没有本地 OCR 能力，降级只会得到图片占位符，直接判失败
+                if (pdf) {
+                    throw new ServiceException("PDF 解析失败：" + e.getMessage());
+                }
                 log.warn("Docling 解析失败，降级到本地解析：file={}, err={}", fileName, e.getMessage());
             }
+        } else if (pdf) {
+            throw new ServiceException("文档解析服务未启动或不可达，无法解析 PDF：" + baseUrl());
         }
-        return new ParsedDocument(parseLocally(bytes, ext), ENGINE_LOCAL);
+        String text = parseLocally(bytes, ext);
+        checkQuality(text, null, null);
+        return new ParsedDocument(text, ENGINE_LOCAL);
     }
 
     /**
@@ -112,6 +146,66 @@ public class AgentDocumentParser {
      * @param engine   实际使用的解析引擎（DOCLING / LOCAL）
      */
     public record ParsedDocument(String markdown, String engine) {
+    }
+
+    private record DoclingResult(String markdown, Double ocrScore, Double parseScore) {
+    }
+
+    /**
+     * 质量闸门，按 quality-gate 分三档：
+     * <ul>
+     *   <li>off —— 只判空串，其余一律放行；</li>
+     *   <li>empty —— 再剥掉图片占位符与 Markdown 标记后判结构是否为空；</li>
+     *   <li>confidence —— 再校验置信度。</li>
+     * </ul>
+     */
+    private void checkQuality(String markdown, Double ocrScore, Double parseScore) {
+        if (StrUtil.isBlank(markdown)) {
+            throw new ServiceException("解析结果为空，未取到任何正文");
+        }
+        String mode = StrUtil.blankToDefault(properties.getAttachment().getQualityGate(), QUALITY_GATE_CONFIDENCE)
+            .trim().toLowerCase(Locale.ROOT);
+        if (QUALITY_GATE_OFF.equals(mode)) {
+            return;
+        }
+        if (!hasEffectiveText(markdown)) {
+            throw new ServiceException("文档中没有可识别的文字（可能整页为图片）");
+        }
+        if (!QUALITY_GATE_CONFIDENCE.equals(mode)) {
+            return;
+        }
+        // 有 ocr_score 说明正文来自 OCR；此时 parse_score 描述的是原文本层，被替换过的页仍保留低分，
+        // 拿它判失败会误杀，所以只在没跑 OCR 时才看 parse_score
+        Double score = ocrScore != null ? ocrScore : parseScore;
+        if (score != null && score < properties.getAttachment().getMinConfidence()) {
+            throw new ServiceException("解析置信度 " + formatScore(score) + " 低于阈值 "
+                + properties.getAttachment().getMinConfidence());
+        }
+    }
+
+    /**
+     * 去掉图片占位符与 Markdown 标记后是否还有实际文字，避免 "Image 1" 被当成正文。
+     */
+    private static boolean hasEffectiveText(String markdown) {
+        String stripped = PLACEHOLDER.matcher(markdown).replaceAll(" ");
+        stripped = MARKDOWN_NOISE.matcher(stripped).replaceAll("");
+        return !stripped.isEmpty();
+    }
+
+    private static Double doubleOrNull(JSONObject object, String key) {
+        Object value = object == null ? null : object.get(key);
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Double.valueOf(String.valueOf(value));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String formatScore(double score) {
+        return String.format(Locale.ROOT, "%.2f", score);
     }
 
     private boolean isDoclingEnabled() {
@@ -144,7 +238,7 @@ public class AgentDocumentParser {
         }
     }
 
-    private String convertByDocling(byte[] bytes, String fileName) {
+    private DoclingResult convertByDocling(byte[] bytes, String fileName) {
         File temp = null;
         try {
             temp = File.createTempFile("agent-doc-", "-" + safeName(fileName));
@@ -162,10 +256,15 @@ public class AgentDocumentParser {
             if (!response.isOk()) {
                 throw new IllegalStateException("Docling 结果获取失败，httpStatus=" + response.getStatus());
             }
-            JSONObject document = JSONUtil.parseObj(response.body()).getJSONObject("document");
-            return document == null ? null : document.getStr("md_content");
-        } catch (ServiceException e) {
-            throw e;
+            JSONObject body = JSONUtil.parseObj(response.body());
+            JSONObject document = body.getJSONObject("document");
+            String markdown = document == null ? null : document.getStr("md_content");
+            JSONObject confidence = body.getJSONObject("confidence");
+            if (confidence == null && document != null) {
+                confidence = document.getJSONObject("confidence");
+            }
+            return new DoclingResult(markdown,
+                doubleOrNull(confidence, "ocr_score"), doubleOrNull(confidence, "parse_score"));
         } catch (Exception e) {
             throw new IllegalStateException(e.getMessage(), e);
         } finally {
@@ -181,10 +280,15 @@ public class AgentDocumentParser {
             .form("to_formats", FORMAT_MARKDOWN)
             .form("do_ocr", "true")
             .form("do_table_structure", "true");
-        // 未确认部署端支持哪种引擎时保持为空，沿用服务端默认，避免猜错导致任务直接失败
-        String ocrEngine = properties.getAttachment().getDoclingOcrEngine();
-        if (StrUtil.isNotBlank(ocrEngine)) {
-            request.form("ocr_engine", ocrEngine.trim());
+        String ocrPreset = properties.getAttachment().getDoclingOcrPreset();
+        // 坏文本层替换只能随引擎配置传入；docling-serve 明确禁止 ocr_preset 与 ocr_custom_config 同时出现（422），
+        // 且自定义配置需服务端开启 DOCLING_SERVE_ALLOW_CUSTOM_OCR_CONFIG，故二者取其一
+        if (StrUtil.isNotBlank(ocrPreset)) {
+            if (properties.getAttachment().isDoclingReplaceBrokenTextLayer()) {
+                request.form("ocr_custom_config", buildOcrCustomConfig(ocrPreset.trim()));
+            } else {
+                request.form("ocr_preset", ocrPreset.trim());
+            }
         }
         HttpResponse response = request
             .timeout(timeoutSeconds * 1000)
@@ -197,6 +301,13 @@ public class AgentDocumentParser {
             throw new IllegalStateException("Docling 提交响应缺少 task_id");
         }
         return taskId;
+    }
+
+    private static String buildOcrCustomConfig(String preset) {
+        JSONObject config = new JSONObject();
+        config.set("kind", preset);
+        config.set("replace_broken_text_layer", true);
+        return config.toString();
     }
 
     private String poll(String baseUrl, String taskId, int timeoutSeconds) throws InterruptedException {
@@ -217,7 +328,7 @@ public class AgentDocumentParser {
                 log.debug("Docling 状态轮询异常：{}", e.getMessage());
             }
         }
-        return "timeout";
+        return STATUS_TIMEOUT;
     }
 
     /**
@@ -226,7 +337,6 @@ public class AgentDocumentParser {
     private String parseLocally(byte[] bytes, String ext) {
         try {
             return switch (ext) {
-                case "pdf" -> parsePdf(bytes);
                 case "docx" -> parseDocx(bytes);
                 case "xlsx" -> parseXlsx(bytes);
                 default -> throw new ServiceException("暂不支持该文件类型：" + ext);
@@ -235,12 +345,6 @@ public class AgentDocumentParser {
             throw e;
         } catch (Exception e) {
             throw new ServiceException("文档解析失败：" + e.getMessage());
-        }
-    }
-
-    private String parsePdf(byte[] bytes) throws Exception {
-        try (PDDocument document = Loader.loadPDF(bytes)) {
-            return new PDFTextStripper().getText(document);
         }
     }
 

@@ -4,7 +4,6 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.oss.factory.OssFactory;
 import org.dromara.databus.domain.DatabusAgentAttachment;
 import org.dromara.databus.mapper.DatabusAgentAttachmentMapper;
@@ -46,16 +45,9 @@ public class DatabusAgentAttachmentParseWorker {
         }
         try {
             byte[] bytes = download(row.getStorageKey());
+            // 解析质量由 AgentDocumentParser 统一把关（结构判空 + 置信度），不合格直接抛错，不做无意义的重试
             AgentDocumentParser.ParsedDocument parsed =
                 documentParser.parse(bytes, row.getOriginalName(), row.getMimeType());
-            // 扫描件偶发解析为空：再试一次，仍为空才判失败，避免一次抖动就报错
-            if (StrUtil.isBlank(parsed.markdown())) {
-                log.info("[databus-agent] 附件解析正文为空，重试一次 id={} name={}", id, row.getOriginalName());
-                parsed = documentParser.parse(bytes, row.getOriginalName(), row.getMimeType());
-            }
-            if (StrUtil.isBlank(parsed.markdown())) {
-                throw new ServiceException("文档未解析出可用正文");
-            }
             attachmentMapper.update(null, Wrappers.<DatabusAgentAttachment>lambdaUpdate()
                 .eq(DatabusAgentAttachment::getId, id)
                 .set(DatabusAgentAttachment::getParsedContent, parsed.markdown())

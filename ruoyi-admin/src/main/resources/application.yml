@@ -300,6 +300,21 @@ databus:
     allow-full-access: false
     # chain_run 单次回传的输出总量上限（字节），超出按路径顺序截断
     max-output-bytes: 16384
+    # 会话附件解析：上传只落存储并记 PARSING，异步解析后回写 READY / FAILED
+    attachment:
+      # Docling 服务地址（Windows 下由 tools/docling/start-docling.bat 拉起）
+      docling-url: http://127.0.0.1:5100
+      # OCR 比纯文本慢，单文件解析超时（秒）
+      docling-timeout-seconds: 300
+      # OCR 引擎预设（ocr_preset），空则用服务端 auto；RapidOCR 需服务端安装 docling[rapidocr]
+      docling-ocr-preset: rapidocr
+      # 逐页检测坏文本层并整页 OCR（Docling 2.144.0+）
+      # 开启后以 ocr_custom_config 下发，服务端必须设 DOCLING_SERVE_ALLOW_CUSTOM_OCR_CONFIG=true
+      docling-replace-broken-text-layer: true
+      # 质量闸门：off / empty / confidence
+      quality-gate: confidence
+      # 置信度下限，0.5 取自 Docling 的 poor 分界
+      min-confidence: 0.5
   execution:
     cleanup:
       # 清理任务开关（false 只停定时任务，手动端点仍可用）

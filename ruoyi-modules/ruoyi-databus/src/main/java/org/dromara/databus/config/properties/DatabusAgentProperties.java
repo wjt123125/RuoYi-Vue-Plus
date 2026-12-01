@@ -130,7 +130,8 @@ public class DatabusAgentProperties {
         private int orphanHours = 24;
 
         /**
-         * 是否优先调用 Docling 解析 PDF / Office（失败自动降级到本地解析）。
+         * 是否启用 Docling 解析 PDF / Office。PDF 没有本地 OCR 能力，Docling 不可用时直接失败；
+         * Office 解析失败仍可降级到本地 POI。
          */
         private boolean doclingEnabled = true;
 
@@ -140,9 +141,9 @@ public class DatabusAgentProperties {
         private String doclingUrl = "http://127.0.0.1:5100";
 
         /**
-         * Docling 单文件解析超时（秒）。
+         * Docling 单文件解析超时（秒）。OCR 比纯文本慢，默认给足时间。
          */
-        private int doclingTimeoutSeconds = 120;
+        private int doclingTimeoutSeconds = 300;
 
         /**
          * Docling 健康检查超时（毫秒）。
@@ -150,11 +151,31 @@ public class DatabusAgentProperties {
         private int doclingHealthTimeoutMs = 1500;
 
         /**
-         * Docling OCR 引擎（如 easyocr / rapidocr / tesseract），空值则不显式指定、沿用服务端默认。
+         * Docling OCR 引擎预设（对应 ocr_preset，如 rapidocr / easyocr / tesseract）。
          * <p>
-         * 必须按实际部署的 Docling Serve 支持的引擎填写，未确认前保持为空。
+         * 空值则不显式指定，沿用服务端 auto。
          */
-        private String doclingOcrEngine;
+        private String doclingOcrPreset;
+
+        /**
+         * 是否让 Docling 逐页检测坏文本层并整页 OCR（2.144.0+，服务端默认关闭）。
+         * <p>
+         * 开启时以 ocr_custom_config 形式下发，需服务端设置
+         * DOCLING_SERVE_ALLOW_CUSTOM_OCR_CONFIG=true（tools/docling/start-docling.bat 已带上）。
+         */
+        private boolean doclingReplaceBrokenTextLayer = true;
+
+        /**
+         * 解析质量闸门：off（只判空）/ empty（结构判空）/ confidence（结构判空 + 置信度）。
+         */
+        private String qualityGate = "confidence";
+
+        /**
+         * 置信度下限：OCR 文档看 ocr_score，纯文本层 PDF 看 parse_score。
+         * <p>
+         * 0.5 取自 Docling 的 poor 分界，不是业务自定阈值，可按需调整。
+         */
+        private double minConfidence = 0.5;
 
         /**
          * 默认类型注册表：图片 / 文档 / 文本。

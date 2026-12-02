@@ -63,7 +63,7 @@ public class ExecutionTrace {
     private final Date startTime;
 
     /**
-     * 触发来源（MANUAL/API/ALERT；ALERT 产生的执行不参与告警评估，防死循环）
+     * 触发来源（MANUAL/SCHEDULED/API/ALERT；ALERT 产生的执行不参与告警评估，防死循环）
      */
     private final String triggerSource;
 

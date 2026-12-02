@@ -15,6 +15,7 @@ import org.dromara.databus.mapper.DatabusChainMapper;
 import org.dromara.databus.mapper.DatabusComponentMapper;
 import org.dromara.databus.mapper.DatabusMarketItemMapper;
 import org.dromara.databus.market.support.MarketChainRedirector;
+import org.dromara.databus.service.support.schedule.ChainScheduleCleanupSupport;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -60,6 +61,11 @@ public class ChainPublishSupport {
     private final DatabusComponentMapper componentMapper;
 
     private final ChainRefGraphSupport graphSupport;
+
+    /**
+     * 调度配置清理：下线即停用调度（保留 cron 与入参，重新发布后由用户手动启用）
+     */
+    private final ChainScheduleCleanupSupport scheduleCleanupSupport;
 
     /**
      * 发布链路：DRAFT 草稿/DISABLED 已下线 → ENABLED 已发布 + version+1。
@@ -143,6 +149,9 @@ public class ChainPublishSupport {
         boolean flag = chainMapper.updateById(update) > 0;
         if (flag) {
             ChainRuleDbPublisher.removeChainQuietly(chain.getChainCode());
+            // 下线即停用定时调度：避免已下线链路到点仍被触发；
+            // 重新发布不自动恢复（由用户再手动启用），防「悄悄恢复自动执行」
+            scheduleCleanupSupport.disableByChainId(id);
         }
         return flag;
     }

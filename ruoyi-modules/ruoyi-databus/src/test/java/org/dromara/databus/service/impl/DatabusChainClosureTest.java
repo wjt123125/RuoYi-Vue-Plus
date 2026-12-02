@@ -6,6 +6,7 @@ import org.dromara.databus.service.support.chain.ChainQuerySupport;
 import org.dromara.databus.service.support.chain.ChainRefGraphSupport;
 import org.dromara.databus.service.support.chain.ChainWriteSupport;
 import org.dromara.databus.service.support.chain.ChainRuleDbPublisher;
+import org.dromara.databus.service.support.schedule.ChainScheduleCleanupSupport;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -82,11 +83,11 @@ class DatabusChainClosureTest {
         ChainRefGraphSupport graphSupport = new ChainRefGraphSupport(chainMapper);
         ChainWriteSupport writeSupport = new ChainWriteSupport(chainMapper, mock(ExpressGenerator.class),
             mock(ChainRuleDbPublisher.class), mock(DatabusInstallMapper.class), mock(DatabusMarketItemMapper.class),
-            graphSupport);
+            graphSupport, mock(ChainScheduleCleanupSupport.class));
         service = new DatabusChainServiceImpl(new ChainQuerySupport(chainMapper), writeSupport,
             graphSupport, new ChainPublishSupport(chainMapper, mock(ExpressGenerator.class),
                 mock(ChainRuleDbPublisher.class), mock(DatabusMarketItemMapper.class),
-                mock(DatabusComponentMapper.class), graphSupport),
+                mock(DatabusComponentMapper.class), graphSupport, mock(ChainScheduleCleanupSupport.class)),
             new ChainCopySupport(chainMapper, writeSupport));
     }
 

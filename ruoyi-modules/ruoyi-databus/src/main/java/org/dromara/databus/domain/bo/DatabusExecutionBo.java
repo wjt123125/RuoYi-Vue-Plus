@@ -30,6 +30,11 @@ public class DatabusExecutionBo implements Serializable {
     private String status;
 
     /**
+     * 触发来源（MANUAL/API/ALERT/SCHEDULED，精确匹配；空则不筛选）
+     */
+    private String triggerSource;
+
+    /**
      * 开始时间区间-起（按 start_time 过滤，yyyy-MM-dd HH:mm:ss）
      */
     private String beginTime;

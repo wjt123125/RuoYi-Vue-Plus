@@ -29,7 +29,12 @@ public enum TriggerSourceEnum {
     /**
      * 告警通知链触发（不参与告警评估）
      */
-    ALERT("ALERT", "告警通知");
+    ALERT("ALERT", "告警通知"),
+
+    /**
+     * 定时调度触发（后台线程，无登录态，执行记录不伪造执行人）
+     */
+    SCHEDULED("SCHEDULED", "定时调度");
 
     /**
      * 来源编码。

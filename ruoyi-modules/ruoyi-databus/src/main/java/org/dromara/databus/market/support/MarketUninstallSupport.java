@@ -10,6 +10,7 @@ import org.dromara.databus.domain.DatabusMarketItem;
 import org.dromara.databus.mapper.DatabusChainMapper;
 import org.dromara.databus.mapper.DatabusInstallMapper;
 import org.dromara.databus.service.IDatabusChainService;
+import org.dromara.databus.service.support.schedule.ChainScheduleCleanupSupport;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -35,6 +36,12 @@ public class MarketUninstallSupport {
     private final DatabusInstallMapper installMapper;
 
     private final IDatabusChainService chainService;
+
+    /**
+     * 调度配置清理：本类直接调用 chainMapper.deleteByIds 绕过 ChainWriteSupport，
+     * 必须在这里补同样的清理，否则会留下指向已删链路的调度孤儿行
+     */
+    private final ChainScheduleCleanupSupport scheduleCleanupSupport;
 
     /**
      * 卸载主链时顺带清掉跟着复制出来的子链副本。
@@ -100,6 +107,7 @@ public class MarketUninstallSupport {
         }
         if (!deletable.isEmpty()) {
             chainMapper.deleteByIds(deletable);
+            scheduleCleanupSupport.deleteByChainIds(deletable);
         }
     }
 

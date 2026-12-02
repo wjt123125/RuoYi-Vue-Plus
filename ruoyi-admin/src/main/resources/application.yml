@@ -57,6 +57,11 @@ spring:
       thread-name-prefix: async-
       # 由spring自己初始化线程池
       mode: force
+    scheduling:
+      pool:
+        # 原生 @Scheduled 调度线程数：默认 1 会让清理/聚合/告警/定时触发放到同一线程串行，
+        # 一个长任务会拖住其他任务的触发时间
+        size: 4
   # 资源信息
   messages:
     # 国际化资源文件路径
@@ -346,6 +351,27 @@ databus:
       enabled: true
       # Spring cron：默认每分钟整点扫描一次
       cron: "0 * * * * ?"
+  # 链路定时调度：表驱动扫描，多实例靠数据库条件 UPDATE 抢占，无外部调度组件。
+  # 配置存在 databus_chain_schedule；执行复用 DatabusExecutor，执行记录来源记 SCHEDULED。
+  schedule:
+    # 调度总开关（false 时不注册扫描任务与执行线程池，已保存的配置保留，重新开启后恢复）
+    enabled: true
+    # 扫描间隔（毫秒）：到期判断与抢占都以 next_fire_time 为准，间隔只影响触发精度
+    tick-interval-ms: 10000
+    # 首次扫描延迟（毫秒）：等应用启动完成后开始扫表
+    initial-delay-ms: 30000
+    # 执行线程池：core = max = pool-size；小队列 + 拒绝即失败，不把触发堆积成延迟执行
+    pool-size: 4
+    queue-capacity: 20
+    # RUNNING 超时秒数：last_start_time 早于此阈值视为进程崩溃/卡死，允许重新抢占；
+    # 必须明显大于链路执行耗时的 P99，否则正常长任务会被误判并重复执行
+    running-timeout-seconds: 1800
+    # 错过窗口宽限秒数：触发点已过超过此值即跳过不补跑（停机恢复后只跑恢复后的第一个窗口）
+    misfire-grace-seconds: 300
+    # 最小触发间隔秒数：保存时校验 cron 连续触发时间的最小相邻间隔，防误配秒级高频表达式
+    min-interval-seconds: 60
+    # 单次扫描最多处理行数
+    batch-size: 200
   # 连接器包（zip）落盘与装载根目录（方案 §2.2：{package-dir}/{type}/{version}/{artifact}-{version}.zip）。
   # 显式写出而非依赖 @Value 的 :plugins 默认值——相对路径以**进程工作目录**为基准，
   # 用脚本/systemd/容器启动时工作目录往往不是仓库根，包会静默落到别处；部署时改成绝对路径即可。

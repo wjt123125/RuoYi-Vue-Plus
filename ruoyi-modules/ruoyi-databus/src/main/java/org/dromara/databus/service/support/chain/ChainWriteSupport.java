@@ -20,6 +20,7 @@ import org.dromara.databus.enums.OwnerTypeEnum;
 import org.dromara.databus.mapper.DatabusChainMapper;
 import org.dromara.databus.mapper.DatabusInstallMapper;
 import org.dromara.databus.mapper.DatabusMarketItemMapper;
+import org.dromara.databus.service.support.schedule.ChainScheduleCleanupSupport;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
@@ -57,6 +58,11 @@ public class ChainWriteSupport {
     private final DatabusMarketItemMapper marketItemMapper;
 
     private final ChainRefGraphSupport graphSupport;
+
+    /**
+     * 调度配置清理：链路删除时同步删除调度行，避免留下指向已删链路的孤儿配置
+     */
+    private final ChainScheduleCleanupSupport scheduleCleanupSupport;
 
     /**
      * 新增链路草稿：EL 由组件树生成，version=1/status=草稿。
@@ -146,6 +152,7 @@ public class ChainWriteSupport {
                 ChainRuleDbPublisher.removeChainQuietly(chain.getChainCode());
             }
             cleanupInstallRecords(ids);
+            scheduleCleanupSupport.deleteByChainIds(ids);
         }
         return flag;
     }

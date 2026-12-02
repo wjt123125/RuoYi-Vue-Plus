@@ -87,7 +87,7 @@ public class DatabusExecutor {
      *
      * @param chainId       链路编码
      * @param requestData   执行入参（任意对象，内部转为 DatabusContext 的初始 JSON 文档）
-     * @param triggerSource 触发来源（MANUAL/API/ALERT）
+     * @param triggerSource 触发来源（MANUAL/SCHEDULED/API/ALERT）
      * @return 执行结果
      */
     public DatabusExecutionResult execute(String chainId, Object requestData, TriggerSourceEnum triggerSource) {
@@ -475,7 +475,7 @@ public class DatabusExecutor {
      * @param chainCode     调用方传入的链路编码
      * @param context       本次执行上下文
      * @param startTime     执行起点（execute2Resp 之前，与端到端耗时口径一致）
-     * @param triggerSource 触发来源（MANUAL/API/ALERT）
+     * @param triggerSource 触发来源（MANUAL/SCHEDULED/API/ALERT）
      */
     private void attachExecutionTrace(DatabusChain chain, String chainCode,
                                       DatabusContext context, Date startTime, TriggerSourceEnum triggerSource) {

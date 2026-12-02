@@ -26,7 +26,7 @@ create table databus_execution (
     request_data      longtext        default null              comment '执行入参 JSON（数据树根，重跑据此还原）',
     response_data     longtext        default null              comment '最终输出 JSON（执行结束时数据树快照）',
     status            varchar(16)     not null                  comment '执行状态（RUNNING进行中/SUCCESS成功/FAILED失败）',
-    trigger_source    varchar(16)     not null default 'MANUAL' comment '触发来源（MANUAL页面手动/API接口调用/ALERT告警通知链；ALERT 不参与告警评估，防「通知链失败→再告警→再通知」死循环）',
+    trigger_source    varchar(16)     not null default 'MANUAL' comment '触发来源（MANUAL页面手动/API接口调用/ALERT告警通知链/SCHEDULED定时调度；ALERT 不参与告警评估，防「通知链失败→再告警→再通知」死循环）',
     error_msg         text            default null              comment '失败时错误信息',
     start_time        datetime        default null              comment '执行开始时间',
     end_time          datetime        default null              comment '执行结束时间',

@@ -20,6 +20,7 @@ import org.dromara.databus.market.support.MarketUninstallSupport;
 import org.dromara.databus.market.support.MarketClosureLoader;
 import org.dromara.databus.el.parser.generator.ExpressGenerator;
 import org.dromara.databus.service.IDatabusChainService;
+import org.dromara.databus.service.support.schedule.ChainScheduleCleanupSupport;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -84,7 +85,8 @@ class DatabusMarketClosureValidateTest {
             chainService,
             codeSupport,
             new MarketInstallChainCopySupport(chainMapper, componentMapper, new ExpressGenerator(), closureLoader, codeSupport),
-            new MarketUninstallSupport(chainMapper, mock(DatabusInstallMapper.class), chainService),
+            new MarketUninstallSupport(chainMapper, mock(DatabusInstallMapper.class), chainService,
+                mock(ChainScheduleCleanupSupport.class)),
             new MarketInstallQuerySupport(marketItemMapper, mock(DatabusInstallMapper.class), chainMapper,
                 componentMapper, mock(DatabusConnectorDefMapper.class), mock(DatabusExecutionMapper.class),
                 codeSupport));

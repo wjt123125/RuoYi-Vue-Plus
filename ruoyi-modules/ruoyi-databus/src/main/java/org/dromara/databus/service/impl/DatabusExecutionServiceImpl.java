@@ -65,6 +65,8 @@ public class DatabusExecutionServiceImpl implements IDatabusExecutionService {
             DatabusExecution::getCreateTime);
         lqw.like(StringUtils.isNotBlank(bo.getChainCode()), DatabusExecution::getChainCode, bo.getChainCode());
         lqw.eq(StringUtils.isNotBlank(bo.getStatus()), DatabusExecution::getStatus, bo.getStatus());
+        // 触发来源筛选（MANUAL/API/ALERT/SCHEDULED）：定时调度上线后按来源看执行情况
+        lqw.eq(StringUtils.isNotBlank(bo.getTriggerSource()), DatabusExecution::getTriggerSource, bo.getTriggerSource());
         lqw.between(StringUtils.isNotBlank(bo.getBeginTime()) && StringUtils.isNotBlank(bo.getEndTime()),
             DatabusExecution::getStartTime, bo.getBeginTime(), bo.getEndTime());
         lqw.orderByDesc(DatabusExecution::getStartTime)

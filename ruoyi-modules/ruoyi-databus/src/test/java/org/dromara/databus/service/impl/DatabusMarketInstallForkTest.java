@@ -27,6 +27,7 @@ import org.dromara.databus.market.MarketInstallService;
 import org.dromara.databus.market.support.MarketUninstallSupport;
 import org.dromara.databus.market.support.MarketClosureLoader;
 import org.dromara.databus.service.IDatabusChainService;
+import org.dromara.databus.service.support.schedule.ChainScheduleCleanupSupport;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -131,7 +132,7 @@ class DatabusMarketInstallForkTest {
             new MarketInstallChainCopySupport(chainMapper, componentMapper, new ExpressGenerator(),
                 // 依赖清单装配用真实实现：它调的 collectChainClosure / selectList 已在下面打桩
                 new MarketClosureLoader(chainService, marketItemMapper, componentMapper), codeSupport),
-            new MarketUninstallSupport(chainMapper, installMapper, chainService),
+            new MarketUninstallSupport(chainMapper, installMapper, chainService, mock(ChainScheduleCleanupSupport.class)),
             new MarketInstallQuerySupport(marketItemMapper, installMapper, chainMapper, componentMapper,
                 mock(DatabusConnectorDefMapper.class), mock(DatabusExecutionMapper.class), codeSupport));
 

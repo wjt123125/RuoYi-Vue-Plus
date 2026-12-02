@@ -55,7 +55,7 @@ public class DatabusExecution extends BaseEntity {
     private String status;
 
     /**
-     * 触发来源（MANUAL手动/API接口/ALERT告警通知链；ALERT 不参与告警评估）
+     * 触发来源（MANUAL手动/SCHEDULED定时调度/API接口/ALERT告警通知链；ALERT 不参与告警评估）
      */
     private String triggerSource;
 

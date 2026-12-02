@@ -6,6 +6,7 @@ import org.dromara.databus.service.support.chain.ChainQuerySupport;
 import org.dromara.databus.service.support.chain.ChainRefGraphSupport;
 import org.dromara.databus.service.support.chain.ChainWriteSupport;
 import org.dromara.databus.service.support.chain.ChainRuleDbPublisher;
+import org.dromara.databus.service.support.schedule.ChainScheduleCleanupSupport;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -39,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -92,10 +94,10 @@ class DatabusChainPublishGuideTest {
     void setUp() {
         ChainRefGraphSupport graphSupport = new ChainRefGraphSupport(chainMapper);
         ChainWriteSupport writeSupport = new ChainWriteSupport(chainMapper, expressGenerator, ChainRuleDbPublisher,
-            installMapper, marketItemMapper, graphSupport);
+            installMapper, marketItemMapper, graphSupport, mock(ChainScheduleCleanupSupport.class));
         chainService = new DatabusChainServiceImpl(new ChainQuerySupport(chainMapper), writeSupport,
             graphSupport, new ChainPublishSupport(chainMapper, expressGenerator, ChainRuleDbPublisher,
-                marketItemMapper, componentMapper, graphSupport),
+                marketItemMapper, componentMapper, graphSupport, mock(ChainScheduleCleanupSupport.class)),
             new ChainCopySupport(chainMapper, writeSupport));
     }
 

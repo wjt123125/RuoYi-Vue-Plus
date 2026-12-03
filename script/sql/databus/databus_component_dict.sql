@@ -8,7 +8,7 @@
 --   改中文名/调色/加域不再需要前端发版。
 --
 -- 红线①（group）：group_key 必须与前端 STRUCTURE_DEFS 静态件的 group 字面量**逐字一致**
---   （flow/sequence/branch/loop/other/subflow/business）。字典 key 若与之不符，
+--   （flow/sequence/branch/loop/other/subflow/business/ai）。字典 key 若与之不符，
 --   编辑器面板与台账树的 filter/map 会**静默丢件**（不报错，面板就是少了节点）。
 --   group 的正本在 jar 注解 @DatabusCmp.group()，本表只是「合法值白名单 + 展示元数据」，
 --   删字典行不会让物料消失，只会让它落不进任何组。
@@ -20,7 +20,7 @@
 --   **不需要人工指派**，故不给这四件插 databus_component 治理行。
 --
 -- 幂等：DDL drop/create；seed 走 insert ignore（照 databus_component_seed.sql 体例）。
--- ID 段：1762000000001200001 起（group 七行 ...200001~200007，domain 三行 ...200101~200103）。
+-- ID 段：1762000000001200001 起（group 八行 ...200001~200008，domain 三行 ...200101~200103）。
 -- 零新菜单：两端点沿用 databus:editor:list 权限，本文件不插任何 sys_menu 行，
 --   非 admin 账号无需重新授权。
 -- ----------------------------
@@ -34,7 +34,7 @@ set names utf8mb4;
 drop table if exists databus_component_group;
 create table databus_component_group (
     id                bigint(20)      not null                  comment '主键id',
-    group_key         varchar(32)     not null                  comment '分组key（flow/sequence/branch/loop/other/subflow/business，与注解 group() 及 databus_component.group_name 对齐）',
+    group_key         varchar(32)     not null                  comment '分组key（flow/sequence/branch/loop/other/subflow/business/ai，与注解 group() 及 databus_component.group_name 对齐）',
     group_name        varchar(64)     not null                  comment '分组中文标题（编辑器面板与台账树目录名）',
     color             varchar(16)     default null              comment '分组色值（面板标题圆点/树目录色点，如 #409eff）',
     sort              int(4)          default 0                 comment '显示顺序（数值越小越靠前）',
@@ -75,11 +75,11 @@ create table databus_component_domain (
 ) engine=innodb comment='物料业务域字典表';
 
 -- ----------------------------
--- seed：分组七行 + 业务域四行
+-- seed：分组八行 + 业务域四行
 -- label/color/sort 逐字抄自前端现有 PALETTE_GROUPS 与 BUSINESS_SECTION_META，
 -- 保证字典化迁移后视觉零变化。
 -- ----------------------------
--- 七组 key 必须逐字抄前端 STRUCTURE_DEFS 的 group 字面量
+-- 八组 key 必须逐字抄前端 STRUCTURE_DEFS 的 group 字面量
 insert ignore into databus_component_group
   (id, group_key, group_name, color, sort, builtin, create_time, remark) values
   (1762000000001200001, 'flow',     '流程节点',   '#909399', 10, 'Y', sysdate(), '开始/结束等流程锚点'),
@@ -89,6 +89,11 @@ insert ignore into databus_component_group
   (1762000000001200005, 'other',    '异常与逻辑', '#f56c6c', 50, 'Y', sysdate(), 'CATCH/AND/OR/NOT'),
   (1762000000001200006, 'subflow',  '子流程',     '#909399', 60, 'Y', sysdate(), '链路嵌套'),
   (1762000000001200007, 'business', '业务组件',   '#409eff', 70, 'Y', sysdate(), '业务物料，按 domain 二次分组');
+
+-- AI 分组（阶段6 运行时 AI 节点：链路内 LLM 推理组件）
+insert ignore into databus_component_group
+  (id, group_key, group_name, color, sort, builtin, create_time, remark) values
+  (1762000000001200008, 'ai', 'AI', '#8b5cf6', 80, 'N', sysdate(), 'AI 推理组件（运行时 LLM 节点）');
 
 insert ignore into databus_component_domain
   (id, domain_key, domain_name, color, sort, is_default, create_time, remark) values

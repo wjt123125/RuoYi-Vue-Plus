@@ -190,7 +190,8 @@ insert into databus_market_category values (1761400000000040011, 0, '数据库',
 insert into databus_market_category values (1761400000000040012, 0, '消息队列', 2, 'CONNECTOR', '["MQ","Kafka","异步"]');
 insert into databus_market_category values (1761400000000040013, 0, '文件存储', 3, 'CONNECTOR', '["文件","OSS","FTP"]');
 insert into databus_market_category values (1761400000000040014, 0, 'HTTP 接口', 4, 'CONNECTOR', '["HTTP","API"]');
-insert into databus_market_category values (1761400000000040015, 0, '其它', 5, 'CONNECTOR', '["其它"]');
+insert into databus_market_category values (1761400000000040016, 0, '人工智能', 5, 'CONNECTOR', '["AI","LLM","大模型","OpenAI","Ollama"]');
+insert into databus_market_category values (1761400000000040015, 0, '其它', 6, 'CONNECTOR', '["其它"]');
 
 -- 已上架组件的分类回填：按源表 category 枚举映射到上面五个分类 id（无中文常量）
 update databus_market_item m

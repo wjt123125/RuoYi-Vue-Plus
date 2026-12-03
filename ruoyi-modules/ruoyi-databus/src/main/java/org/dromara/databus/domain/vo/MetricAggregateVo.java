@@ -33,6 +33,11 @@ public class MetricAggregateVo {
     private Integer errorRows;
 
     /**
+     * 写入的 AI 调用聚合行数（databus_metric_ai_hourly，含模型合计行）。
+     */
+    private Integer aiRows;
+
+    /**
      * 聚合耗时（毫秒）。
      */
     private Long costMillis;

@@ -1,5 +1,8 @@
 package org.dromara.databus.service;
 
+import org.dromara.databus.domain.vo.AiMetricOverviewVo;
+import org.dromara.databus.domain.vo.AiMetricTrendPointVo;
+import org.dromara.databus.domain.vo.AiModelMetricRankVo;
 import org.dromara.databus.domain.vo.ChainHealthVo;
 import org.dromara.databus.domain.vo.MetricAggregateVo;
 import org.dromara.databus.domain.vo.MonitorErrorStreamVo;
@@ -77,5 +80,30 @@ public interface IDatabusMetricService {
      * @return 按调用量倒序的链路健康行
      */
     List<ChainHealthVo> chainHealth(int hours);
+
+    /**
+     * AI 调用概览：窗口内调用量/成功率/token/平均耗时，附上一等长窗口口径供环比。
+     *
+     * @param hours 窗口小时数（≤0 或过大时内部按默认/上限处理）
+     * @return AI 概览
+     */
+    AiMetricOverviewVo aiOverview(int hours);
+
+    /**
+     * AI 调用小时趋势（跨模型合计）。
+     *
+     * @param hours 窗口小时数
+     * @return 升序趋势点
+     */
+    List<AiMetricTrendPointVo> aiTrend(int hours);
+
+    /**
+     * AI 模型调用排行（按调用次数倒序）。
+     *
+     * @param hours 窗口小时数
+     * @param topN  条数上限（≤0 或过大时按默认 10、上限 50 处理）
+     * @return 模型排行行
+     */
+    List<AiModelMetricRankVo> aiModelRanking(int hours, int topN);
 
 }

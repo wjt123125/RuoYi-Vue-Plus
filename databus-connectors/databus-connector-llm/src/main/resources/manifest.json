@@ -1,0 +1,10 @@
+{
+  "artifact": "${project.artifactId}",
+  "type": "llm",
+  "label": "大模型连接器",
+  "icon": "ph:brain",
+  "version": "${llm.version}",
+  "buildNo": 0,
+  "engine": "jvm",
+  "mainClass": "org.dromara.databus.connector.llm.LlmConnector"
+}

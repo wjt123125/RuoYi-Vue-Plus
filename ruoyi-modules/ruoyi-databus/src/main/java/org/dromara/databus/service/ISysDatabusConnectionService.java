@@ -75,4 +75,13 @@ public interface ISysDatabusConnectionService {
      */
     List<Connection> loadEnabledConnections();
 
+    /**
+     * 按 connectionId 取单条运行时连接（config 与 credentials 已合并、credentials 已解密）。
+     * <p>供 AI 模型这类「执行期之外」的场景复用连接配置；连接不存在或已停用时抛业务异常。
+     *
+     * @param connectionId 连接全局唯一标识
+     * @return 运行时连接
+     */
+    Connection loadRuntimeConnection(String connectionId);
+
 }

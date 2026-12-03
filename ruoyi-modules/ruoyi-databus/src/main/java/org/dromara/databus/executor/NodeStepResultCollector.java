@@ -131,8 +131,9 @@ public class NodeStepResultCollector implements PostProcessNodeExecuteLifeCycle 
         // tag 理论非空（数据总线 EL 每个叶子都打 tag）；双重兜底防非空列插库失败
         row.setTag(StringUtils.defaultIfBlank(cmp.getTag(), cmp.getNodeId()));
         row.setNodeType(StringUtils.defaultIfBlank(cmp.getNodeId(), "UNKNOWN"));
-        row.setInputJson(inputJson);
-        row.setOutputJson(outputJson);
+        // 执行记录列为 64KB 上限，超长快照替换为可解析的截断摘要（业务数据不受影响）
+        row.setInputJson(TraceJsonTruncator.truncate(inputJson));
+        row.setOutputJson(TraceJsonTruncator.truncate(outputJson));
         row.setStatus(e == null
             ? ExecutionStatusEnum.SUCCESS.getCode()
             : ExecutionStatusEnum.FAILED.getCode());

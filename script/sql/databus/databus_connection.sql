@@ -106,3 +106,36 @@ values
    '{"host":"localhost","port":3306,"database":"databus_jdbc_demo","username":"databus_demo","driverProps":{"characterEncoding":"UTF-8","connectionTimeZone":"Asia/Shanghai"},"maxRows":500,"decimalAsString":true,"logSql":true}',
    '{"password":"Databus@Demo1"}',
    'Y', sysdate(), '0', 'JDBC 实测靶连接：先执行 script/sql/databus_jdbc_demo_mysql.sql 建库建账号，再跑本行；依赖 jdbc-mysql 连接器包（dev 走 dev-plugin-dir，生产走市场上传）');
+
+-- ----------------------------
+-- 大模型连接种子（连接即模型）：协议 / 地址 / 密钥 / 供应商模型名全在连接里，
+-- AI 节点只引用 connection_id；connector_def_id 留空，运行时按 type=llm 最新启用版本兜底。
+-- 绑定给 test 账号（账号不存在时 create_by/create_dept 为 null，不影响连接可用）。
+-- enabled = 'Y'：连接列表与 AI 节点下拉只展示启用连接。
+-- 前置：llm 连接器包已安装并启用（databus_connector_def 里有 type=llm 的版本）。
+-- 凭据口径同上方连接种子：手写 INSERT 不经 @EncryptField，值为同一套 mybatis-encryptor
+--   参数生成的 AES 密文，可被正常解密；换密钥时在连接管理页重填，脚本不覆盖已改过的凭据。
+-- 幂等：先按主键或 connection_id 删旧种子再插入。
+-- ----------------------------
+delete from sys_databus_connection
+ where id in (1762000000000020011, 1762000000000020012)
+    or connection_id in ('llm-qwen-flash', 'llm-deepseek');
+
+insert into sys_databus_connection
+  (id, connection_id, connection_name, connector_type, config, credentials, enabled,
+   create_dept, create_by, create_time, del_flag, remark)
+values
+  (1762000000000020011, 'llm-qwen-flash', 'qwen3.8-flash', 'llm',
+   '{"protocol":"openai","baseUrl":"https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1","model":"qwen3.8-flash"}',
+   '{"apiKey":"sk-sp-H.DYERDI.9Yp5.MEQCIARoVM48k0oMmiQYkqRgQkjx0Lkpe1fhL7wQU4PgAiajAiAVyhSIweOv4KsMSkr8_16wDZKgTRsMBs6ubqdRvGjjQA"}',
+   'Y',
+   (select dept_id from sys_user where user_name = 'test'),
+   (select user_id from sys_user where user_name = 'test'),
+   sysdate(), '0', '示例：阿里云百炼 OpenAI 兼容接口；地址/密钥/模型名按实际环境在连接管理页修改'),
+  (1762000000000020012, 'llm-deepseek', 'deepseek-flash', 'llm',
+   '{"protocol":"openai","baseUrl":"https://api.deepseek.com","model":"deepseek-flash"}',
+   '{"apiKey":"sk-5e113357998b4a0e826d153c2f2d0e51"}',
+   'Y',
+   (select dept_id from sys_user where user_name = 'test'),
+   (select user_id from sys_user where user_name = 'test'),
+   sysdate(), '0', '示例：DeepSeek 官方接口；地址/密钥/模型名按实际环境在连接管理页修改');

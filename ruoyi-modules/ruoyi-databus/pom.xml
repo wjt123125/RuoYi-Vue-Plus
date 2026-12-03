@@ -158,6 +158,16 @@
             <artifactId>json-path</artifactId>
         </dependency>
 
+        <!-- JSON Schema 校验：AI 节点结构化输出的字段级校验，支持 2020-12。
+             3.0.x 基于 Jackson 3（tools.jackson），与工程主 JSON 工具一致；
+             同时 MCP 2.0.0 的 DefaultJsonSchemaValidator 依赖 3.x 的 dialect 包，
+             版本必须与 spring-ai-mcp 对齐，回退 1.5.6 会导致 mcpSyncServer 启动失败 -->
+        <dependency>
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>3.0.1</version>
+        </dependency>
+
         <!-- 单元测试：冒烟验证 LiteFlow 集成 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -4,7 +4,7 @@
 --   八个脚本里的菜单段，以及补丁脚本 databus_admin_menu_cleanup.sql（均已退役删除）。
 --
 -- 结构：①按三段 id 范围全量清旧（sys_role_menu 连坐 + 悬空兜底 + sys_menu 全删）
---       → ②全量 insert：1 条 M 目录 + 59 条 F 权限行，全部直接挂 M 20000。
+--       → ②全量 insert：1 条 M 目录 + 64 条 F 权限行，全部直接挂 M 20000。
 -- 幂等：开头即 wipe，重跑等于整体重建；不写增量补丁、不写 not exists 条件插入。
 --
 -- 【tabs 收敛终态（docs/databus-workspace-tabs.md §13.2）】
@@ -20,7 +20,7 @@
 --   20024 / 1762000000000000016 / 064 / 073 / 081。
 --
 -- 配套执行：本脚本先行（重建菜单），databus_role.sql 后行（动态子树重授
---   = 20000 + 59 条 F = 60 行；gov 全量、ops 剔除治理专属权限串，清单见 databus_role.sql §2.2）。
+--   = 20000 + 64 条 F = 65 行；gov 全量、ops 剔除治理专属权限串，清单见 databus_role.sql §2.2）。
 --
 -- id 段划分（databus 专属，wipe 即按此三段，已与全库菜单清单核验：系统菜单
 --   最高 1761400000000001623，与三段无交集，误伤为零）：
@@ -158,3 +158,7 @@ insert into sys_menu values (1762000000000000077, '告警新增', 17614000000000
 insert into sys_menu values (1762000000000000078, '告警修改', 1761400000000020000, 83, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:alert:edit', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '修改告警规则');
 insert into sys_menu values (1762000000000000079, '告警删除', 1761400000000020000, 84, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:alert:remove', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '删除告警规则');
 insert into sys_menu values (1762000000000000080, '手动评估', 1761400000000020000, 85, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:alert:evaluate', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '手动触发一次告警规则评估（定时任务每分钟自动执行）');
+
+-- ----------------------------
+-- AI 节点说明：大模型不再单独建模型表，统一走连接管理（type=llm），无独立菜单权限行。
+-- ----------------------------

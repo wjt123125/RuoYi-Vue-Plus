@@ -235,6 +235,25 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
         return connections;
     }
 
+    @Override
+    public Connection loadRuntimeConnection(String connectionId) {
+        if (StringUtils.isBlank(connectionId)) {
+            throw new ServiceException("请先选择大模型连接");
+        }
+        SysDatabusConnection entity = connectionMapper.selectOne(
+            Wrappers.<SysDatabusConnection>lambdaQuery()
+                .eq(SysDatabusConnection::getConnectionId, connectionId));
+        if (entity == null) {
+            throw new ServiceException("大模型连接不存在: " + connectionId);
+        }
+        if (!FLAG_YES.equals(entity.getEnabled())) {
+            throw new ServiceException("大模型连接已停用: " + entity.getConnectionName());
+        }
+        DatabusConnectorDef def = entity.getConnectorDefId() == null
+            ? null : connectorDefMapper.selectById(entity.getConnectorDefId());
+        return toRuntimeConnection(entity, def);
+    }
+
     // ---------------------------- 查询与校验 ----------------------------
 
     private LambdaQueryWrapper<SysDatabusConnection> buildQueryWrapper(SysDatabusConnectionBo bo) {

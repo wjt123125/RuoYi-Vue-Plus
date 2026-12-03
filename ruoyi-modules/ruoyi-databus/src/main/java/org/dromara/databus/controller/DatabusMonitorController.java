@@ -8,6 +8,9 @@ import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.log.annotation.Log;
 import org.dromara.common.log.enums.BusinessType;
 import org.dromara.common.web.core.BaseController;
+import org.dromara.databus.domain.vo.AiMetricOverviewVo;
+import org.dromara.databus.domain.vo.AiMetricTrendPointVo;
+import org.dromara.databus.domain.vo.AiModelMetricRankVo;
 import org.dromara.databus.domain.vo.ChainHealthVo;
 import org.dromara.databus.domain.vo.MetricAggregateVo;
 import org.dromara.databus.domain.vo.MonitorErrorStreamVo;
@@ -110,6 +113,41 @@ public class DatabusMonitorController extends BaseController {
     @GetMapping("/chain-health")
     public R<List<ChainHealthVo>> chainHealth(@RequestParam(defaultValue = "24") Integer hours) {
         return R.ok(metricService.chainHealth(hours));
+    }
+
+    /**
+     * AI 调用概览：窗口内调用量/成功率/token/平均耗时，附上一等长窗口口径。
+     *
+     * @param hours 窗口小时数，默认 24、上限 720
+     */
+    @SaCheckPermission("databus:monitor:query")
+    @GetMapping("/ai/overview")
+    public R<AiMetricOverviewVo> aiOverview(@RequestParam(defaultValue = "24") Integer hours) {
+        return R.ok(metricService.aiOverview(hours));
+    }
+
+    /**
+     * AI 调用小时趋势（跨模型合计）。
+     *
+     * @param hours 窗口小时数，默认 24、上限 720
+     */
+    @SaCheckPermission("databus:monitor:query")
+    @GetMapping("/ai/trend")
+    public R<List<AiMetricTrendPointVo>> aiTrend(@RequestParam(defaultValue = "24") Integer hours) {
+        return R.ok(metricService.aiTrend(hours));
+    }
+
+    /**
+     * AI 模型调用排行（按调用次数倒序）。
+     *
+     * @param hours 窗口小时数，默认 24、上限 720
+     * @param topN  条数，默认 10、上限 50
+     */
+    @SaCheckPermission("databus:monitor:query")
+    @GetMapping("/ai/ranking")
+    public R<List<AiModelMetricRankVo>> aiRanking(@RequestParam(defaultValue = "24") Integer hours,
+                                                  @RequestParam(defaultValue = "10") Integer topN) {
+        return R.ok(metricService.aiModelRanking(hours, topN));
     }
 
     /**

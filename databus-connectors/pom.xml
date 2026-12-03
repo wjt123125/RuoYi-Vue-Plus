@@ -20,6 +20,7 @@
 
     <modules>
         <module>databus-connector-bpm-http</module>
+        <module>databus-connector-llm</module>
         <module>databus-connector-jdbc-common</module>
         <module>databus-connector-jdbc-pg</module>
         <module>databus-connector-jdbc-mysql</module>

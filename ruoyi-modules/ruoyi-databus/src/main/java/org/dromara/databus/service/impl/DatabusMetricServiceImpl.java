@@ -8,9 +8,13 @@ import org.dromara.common.core.utils.StringUtils;
 import org.dromara.databus.config.properties.DatabusMonitorProperties;
 import org.dromara.databus.domain.DatabusAlertRecord;
 import org.dromara.databus.domain.DatabusExecution;
+import org.dromara.databus.domain.DatabusMetricAiHourly;
 import org.dromara.databus.domain.DatabusMetricErrorHourly;
 import org.dromara.databus.domain.DatabusMetricHourly;
 import org.dromara.databus.domain.DatabusMetricNodeHourly;
+import org.dromara.databus.domain.vo.AiMetricOverviewVo;
+import org.dromara.databus.domain.vo.AiMetricTrendPointVo;
+import org.dromara.databus.domain.vo.AiModelMetricRankVo;
 import org.dromara.databus.domain.vo.ChainHealthVo;
 import org.dromara.databus.domain.vo.MetricAggregateVo;
 import org.dromara.databus.domain.vo.MonitorErrorStreamVo;
@@ -21,6 +25,7 @@ import org.dromara.databus.enums.AlertStatusEnum;
 import org.dromara.databus.enums.ExecutionStatusEnum;
 import org.dromara.databus.mapper.DatabusAlertRecordMapper;
 import org.dromara.databus.mapper.DatabusExecutionMapper;
+import org.dromara.databus.mapper.DatabusMetricAiHourlyMapper;
 import org.dromara.databus.mapper.DatabusMetricErrorHourlyMapper;
 import org.dromara.databus.mapper.DatabusMetricHourlyMapper;
 import org.dromara.databus.mapper.DatabusMetricNodeHourlyMapper;
@@ -73,6 +78,8 @@ public class DatabusMetricServiceImpl implements IDatabusMetricService {
     private final DatabusMetricNodeHourlyMapper metricNodeHourlyMapper;
 
     private final DatabusMetricErrorHourlyMapper metricErrorHourlyMapper;
+
+    private final DatabusMetricAiHourlyMapper metricAiHourlyMapper;
 
     private final DatabusAlertRecordMapper alertRecordMapper;
 
@@ -130,8 +137,73 @@ public class DatabusMetricServiceImpl implements IDatabusMetricService {
         }
         vo.setErrorRows(errorRows.size());
 
+        // AI 级：SQL 按 (model, chain) 聚合，再补每模型合计行（chain_code=''）
+        metricAiHourlyMapper.delete(Wrappers.<DatabusMetricAiHourly>lambdaQuery()
+            .eq(DatabusMetricAiHourly::getBucketHour, statHour));
+        List<DatabusMetricAiHourly> aiRows = metricAiHourlyMapper.aggregateByHour(statHour, hourEnd);
+        for (DatabusMetricAiHourly row : aiRows) {
+            row.setId(IdUtil.getSnowflakeNextId());
+            row.setBucketHour(statHour);
+        }
+        List<DatabusMetricAiHourly> aiTotals = buildAiModelTotals(aiRows, statHour);
+        aiRows.addAll(aiTotals);
+        if (!aiRows.isEmpty()) {
+            metricAiHourlyMapper.insertBatch(aiRows, batchSize);
+        }
+        vo.setAiRows(aiRows.size());
+
         vo.setCostMillis(System.currentTimeMillis() - begin);
         return vo;
+    }
+
+    /**
+     * 把同一小时内的「模型 × 链路」行按模型回卷成合计行（chain_code=''）。
+     * 排行与概览只读合计行，避免每次查询再扫全表分组。
+     *
+     * @param chainRows 已带 id/bucketHour 的链路行
+     * @param statHour  目标小时桶
+     * @return 合计行（每模型一行）
+     */
+    private List<DatabusMetricAiHourly> buildAiModelTotals(List<DatabusMetricAiHourly> chainRows,
+                                                           LocalDateTime statHour) {
+        Map<String, DatabusMetricAiHourly> totals = new LinkedHashMap<>();
+        for (DatabusMetricAiHourly row : chainRows) {
+            DatabusMetricAiHourly total = totals.computeIfAbsent(row.getModel(), model -> {
+                DatabusMetricAiHourly item = new DatabusMetricAiHourly();
+                item.setId(IdUtil.getSnowflakeNextId());
+                item.setBucketHour(statHour);
+                item.setModel(model);
+                item.setChainCode("");
+                item.setCalls(0L);
+                item.setSuccessCount(0L);
+                item.setInvalidCount(0L);
+                item.setErrorCount(0L);
+                item.setPromptTokens(0L);
+                item.setCompletionTokens(0L);
+                item.setTotalTokens(0L);
+                item.setAvgLatencyMs(0L);
+                return item;
+            });
+            total.setCalls(total.getCalls() + nvl(row.getCalls()));
+            total.setSuccessCount(total.getSuccessCount() + nvl(row.getSuccessCount()));
+            total.setInvalidCount(total.getInvalidCount() + nvl(row.getInvalidCount()));
+            total.setErrorCount(total.getErrorCount() + nvl(row.getErrorCount()));
+            total.setPromptTokens(total.getPromptTokens() + nvl(row.getPromptTokens()));
+            total.setCompletionTokens(total.getCompletionTokens() + nvl(row.getCompletionTokens()));
+            total.setTotalTokens(total.getTotalTokens() + nvl(row.getTotalTokens()));
+            // 加权平均：sum(平均耗时 × 调用次数) 暂存后除以总次数
+            total.setAvgLatencyMs(total.getAvgLatencyMs() + nvl(row.getAvgLatencyMs()) * nvl(row.getCalls()));
+        }
+        for (DatabusMetricAiHourly total : totals.values()) {
+            if (total.getCalls() > 0) {
+                total.setAvgLatencyMs(total.getAvgLatencyMs() / total.getCalls());
+            }
+        }
+        return new ArrayList<>(totals.values());
+    }
+
+    private long nvl(Long value) {
+        return value == null ? 0L : value;
     }
 
     @Override
@@ -147,6 +219,8 @@ public class DatabusMetricServiceImpl implements IDatabusMetricService {
             .lt(DatabusMetricNodeHourly::getStatHour, cutoff));
         deleted += metricErrorHourlyMapper.delete(Wrappers.<DatabusMetricErrorHourly>lambdaQuery()
             .lt(DatabusMetricErrorHourly::getStatHour, cutoff));
+        deleted += metricAiHourlyMapper.delete(Wrappers.<DatabusMetricAiHourly>lambdaQuery()
+            .lt(DatabusMetricAiHourly::getBucketHour, cutoff));
         return deleted;
     }
 
@@ -240,6 +314,85 @@ public class DatabusMetricServiceImpl implements IDatabusMetricService {
         // 上界 +1h 纳入进行中的当前小时桶（口径同 overview/trend）
         LocalDateTime end = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1);
         return metricHourlyMapper.selectChainHealth(end.minusHours(span), end);
+    }
+
+    @Override
+    public AiMetricOverviewVo aiOverview(int hours) {
+        int span = clampHours(hours);
+        // 上界 +1h 纳入进行中的当前小时桶（口径同链路监控）
+        LocalDateTime end = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1);
+        LocalDateTime begin = end.minusHours(span);
+
+        AiMetricOverviewVo vo = collapseAi(metricAiHourlyMapper.selectTrend(begin, end));
+        vo.setBegin(begin);
+        vo.setEnd(end);
+        Long activeModels = metricAiHourlyMapper.countDistinctModels(begin, end);
+        vo.setActiveModelCount(activeModels == null ? 0L : activeModels);
+
+        // 上一等长窗口：只回填环比字段
+        AiMetricOverviewVo prev = collapseAi(metricAiHourlyMapper.selectTrend(begin.minusHours(span), begin));
+        vo.setPrevCalls(prev.getCalls());
+        vo.setPrevSuccessCount(prev.getSuccessCount());
+        vo.setPrevInvalidCount(prev.getInvalidCount());
+        vo.setPrevErrorCount(prev.getErrorCount());
+        vo.setPrevSuccessRate(prev.getSuccessRate());
+        vo.setPrevPromptTokens(prev.getPromptTokens());
+        vo.setPrevCompletionTokens(prev.getCompletionTokens());
+        vo.setPrevTotalTokens(prev.getTotalTokens());
+        vo.setPrevAvgLatencyMs(prev.getAvgLatencyMs());
+        return vo;
+    }
+
+    @Override
+    public List<AiMetricTrendPointVo> aiTrend(int hours) {
+        int span = clampHours(hours);
+        LocalDateTime end = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1);
+        return metricAiHourlyMapper.selectTrend(end.minusHours(span), end);
+    }
+
+    @Override
+    public List<AiModelMetricRankVo> aiModelRanking(int hours, int topN) {
+        int span = clampHours(hours);
+        int limit = clampTopN(topN);
+        LocalDateTime end = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1);
+        return metricAiHourlyMapper.selectModelRank(end.minusHours(span), end, limit);
+    }
+
+    /**
+     * 把 AI 小时趋势点塌缩成窗口概览：计数求和，成功率按总调用算，平均耗时按调用次数加权。
+     */
+    private AiMetricOverviewVo collapseAi(List<AiMetricTrendPointVo> points) {
+        AiMetricOverviewVo vo = new AiMetricOverviewVo();
+        long calls = 0;
+        long success = 0;
+        long invalid = 0;
+        long error = 0;
+        long promptTokens = 0;
+        long completionTokens = 0;
+        long totalTokens = 0;
+        long weightedLatency = 0;
+        for (AiMetricTrendPointVo point : points) {
+            long pointCalls = nvl(point.getCalls());
+            calls += pointCalls;
+            success += nvl(point.getSuccessCount());
+            invalid += nvl(point.getInvalidCount());
+            error += nvl(point.getErrorCount());
+            promptTokens += nvl(point.getPromptTokens());
+            completionTokens += nvl(point.getCompletionTokens());
+            totalTokens += nvl(point.getTotalTokens());
+            weightedLatency += nvl(point.getAvgLatencyMs()) * pointCalls;
+        }
+        vo.setCalls(calls);
+        vo.setSuccessCount(success);
+        vo.setInvalidCount(invalid);
+        vo.setErrorCount(error);
+        vo.setSuccessRate(calls == 0 ? null
+            : BigDecimal.valueOf(success * 100).divide(BigDecimal.valueOf(calls), 2, RoundingMode.HALF_UP));
+        vo.setPromptTokens(promptTokens);
+        vo.setCompletionTokens(completionTokens);
+        vo.setTotalTokens(totalTokens);
+        vo.setAvgLatencyMs(calls == 0 ? null : weightedLatency / calls);
+        return vo;
     }
 
     /**

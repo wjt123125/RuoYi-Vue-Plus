@@ -95,12 +95,17 @@ public class DatabusAlertServiceImpl implements IDatabusAlertService {
         lqw.orderByDesc(DatabusAlertRule::getUpdateTime)
             .orderByDesc(DatabusAlertRule::getId);
         Page<DatabusAlertRuleVo> result = ruleMapper.selectVoPage(pageQuery.build(), lqw);
+        result.getRecords().forEach(this::fillRuleDesc);
         return PageResult.build(result.getRecords(), result.getTotal());
     }
 
     @Override
     public DatabusAlertRuleVo queryRuleById(Long id) {
-        return ruleMapper.selectVoById(id);
+        DatabusAlertRuleVo vo = ruleMapper.selectVoById(id);
+        if (vo != null) {
+            fillRuleDesc(vo);
+        }
+        return vo;
     }
 
     @Override
@@ -373,6 +378,22 @@ public class DatabusAlertServiceImpl implements IDatabusAlertService {
     private int windowMinutes(DatabusAlertRule rule) {
         Integer minutes = rule.getWindowMinutes();
         return minutes == null || minutes <= 0 ? DEFAULT_WINDOW_MINUTES : minutes;
+    }
+
+    /**
+     * 列表展示用的规则逻辑描述：统一在后端拼装，前端直接透出。
+     */
+    private void fillRuleDesc(DatabusAlertRuleVo vo) {
+        int window = vo.getWindowMinutes() == null || vo.getWindowMinutes() <= 0
+            ? DEFAULT_WINDOW_MINUTES : vo.getWindowMinutes();
+        if (AlertRuleTypeEnum.CONSECUTIVE_FAILURE.getCode().equals(vo.getRuleType())) {
+            String count = vo.getThresholdCount() == null ? "-" : String.valueOf(vo.getThresholdCount());
+            vo.setRuleDesc(window + " 分钟内连续失败 " + count + " 次");
+        } else if (AlertRuleTypeEnum.SUCCESS_RATE.getCode().equals(vo.getRuleType())) {
+            String rate = vo.getThresholdRate() == null
+                ? "-" : vo.getThresholdRate().stripTrailingZeros().toPlainString();
+            vo.setRuleDesc(window + " 分钟内成功率低于 " + rate + "%");
+        }
     }
 
     /**

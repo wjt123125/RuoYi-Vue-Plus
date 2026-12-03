@@ -42,6 +42,11 @@ public class DatabusAlertRuleVo implements Serializable {
     private String ruleType;
 
     /**
+     * 规则逻辑描述（后端按类型与阈值生成，前端直接展示，避免多处拼接）
+     */
+    private String ruleDesc;
+
+    /**
      * 评估窗口（分钟）
      */
     private Integer windowMinutes;

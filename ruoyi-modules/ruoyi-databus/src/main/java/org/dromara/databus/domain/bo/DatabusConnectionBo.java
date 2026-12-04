@@ -8,14 +8,14 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 import org.dromara.common.core.validate.AddGroup;
 import org.dromara.common.core.validate.EditGroup;
-import org.dromara.databus.domain.SysDatabusConnection;
+import org.dromara.databus.domain.DatabusConnection;
 
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Map;
 
 /**
- * 数据总线连接管理业务对象 sys_databus_connection。
+ * 数据总线连接管理业务对象 databus_connection。
  *
  * <p>连接器专属配置一律装在 {@link #config} 里，BO 上没有 endpoint / accessKey 这类平铺字段：
  * 字段清单由连接器自己的 {@code describe().configSchema} 声明，平台侧不认识任何具体字段名。
@@ -23,8 +23,8 @@ import java.util.Map;
  * @author databus
  */
 @Data
-@AutoMapper(target = SysDatabusConnection.class, reverseConvertGenerate = false)
-public class SysDatabusConnectionBo implements Serializable {
+@AutoMapper(target = DatabusConnection.class, reverseConvertGenerate = false)
+public class DatabusConnectionBo implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;

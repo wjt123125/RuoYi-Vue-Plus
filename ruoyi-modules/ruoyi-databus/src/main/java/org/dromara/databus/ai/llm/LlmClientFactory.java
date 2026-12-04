@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.databus.connector.Connection;
-import org.dromara.databus.service.ISysDatabusConnectionService;
+import org.dromara.databus.service.IDatabusConnectionService;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -34,7 +34,7 @@ public class LlmClientFactory {
      */
     private static final String PROTOCOL_OLLAMA = "ollama";
 
-    private final ISysDatabusConnectionService connectionService;
+    private final IDatabusConnectionService connectionService;
 
     /**
      * connectionId → 客户端与配置快照。

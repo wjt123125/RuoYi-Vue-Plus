@@ -153,6 +153,11 @@ public class DatabusComponentVo implements Serializable {
     private String deprecateNote;
 
     /**
+     * 归属类型（SYSTEM 官方件只读；USER 用户自建）。前端资源树据此把官方件归入系统区。
+     */
+    private String ownerType;
+
+    /**
      * 文档链接
      */
     private String docUrl;

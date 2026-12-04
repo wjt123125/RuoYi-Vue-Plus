@@ -1,8 +1,8 @@
 package org.dromara.databus.mapper;
 
 import org.dromara.common.mybatis.core.mapper.BaseMapperPlus;
-import org.dromara.databus.domain.SysDatabusConnection;
-import org.dromara.databus.domain.vo.SysDatabusConnectionVo;
+import org.dromara.databus.domain.DatabusConnection;
+import org.dromara.databus.domain.vo.DatabusConnectionVo;
 
 /**
  * 数据总线连接管理 Mapper 接口。
@@ -12,6 +12,6 @@ import org.dromara.databus.domain.vo.SysDatabusConnectionVo;
  *
  * @author databus
  */
-public interface SysDatabusConnectionMapper extends BaseMapperPlus<SysDatabusConnection, SysDatabusConnectionVo> {
+public interface DatabusConnectionMapper extends BaseMapperPlus<DatabusConnection, DatabusConnectionVo> {
 
 }

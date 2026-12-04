@@ -8,7 +8,7 @@ import java.util.Map;
 /**
  * 大模型调用配置快照（不可变）。
  * <p>
- * 「连接即模型」：协议、地址、密钥、供应商模型名全部存在 {@code sys_databus_connection} 里
+ * 「连接即模型」：协议、地址、密钥、供应商模型名全部存在 {@code databus_connection} 里
  * （type=llm），AI 节点只引用 {@code connectionId}。调用前把连接配置转成不可变快照，
  * 本次调用全程只读：既避免调用过程中配置被改造成漂移，也便于审计记录当时用的是哪套配置。
  * <p>

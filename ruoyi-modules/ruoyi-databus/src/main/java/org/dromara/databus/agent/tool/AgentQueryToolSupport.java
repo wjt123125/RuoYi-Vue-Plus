@@ -19,7 +19,7 @@ import org.dromara.databus.domain.vo.ConnectionOptionVo;
 import org.dromara.databus.domain.vo.DatabusChainVo;
 import org.dromara.databus.service.IDatabusChainService;
 import org.dromara.databus.service.IDatabusComponentService;
-import org.dromara.databus.service.ISysDatabusConnectionService;
+import org.dromara.databus.service.IDatabusConnectionService;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -66,7 +66,7 @@ public class AgentQueryToolSupport {
 
     private final IDatabusChainService chainService;
     private final IDatabusComponentService componentService;
-    private final ISysDatabusConnectionService connectionService;
+    private final IDatabusConnectionService connectionService;
     private final ConnectorRegistry connectorRegistry;
 
     public Map<String, Object> doChainSearch(AgentRunContext context, String keyword, Integer pageSize, String cursor) {

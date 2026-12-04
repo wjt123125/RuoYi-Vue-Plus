@@ -258,7 +258,7 @@ public class ChainRefGraphSupport {
     }
 
     /**
-     * LIKE 通配符转义（\ % _），与 SysDatabusConnectionServiceImpl 同口径。
+     * LIKE 通配符转义（\ % _），与 DatabusConnectionServiceImpl 同口径。
      */
     private String escapeLike(String value) {
         return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");

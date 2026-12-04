@@ -22,7 +22,7 @@ import org.dromara.databus.enums.LogLevelEnum;
 import org.dromara.databus.enums.TriggerSourceEnum;
 import org.dromara.databus.executor.trace.ExecutionTrace;
 import org.dromara.databus.mapper.DatabusChainMapper;
-import org.dromara.databus.service.ISysDatabusConnectionService;
+import org.dromara.databus.service.IDatabusConnectionService;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -63,7 +63,7 @@ public class DatabusExecutor {
 
     private final FlowExecutor flowExecutor;
 
-    private final ISysDatabusConnectionService connectionService;
+    private final IDatabusConnectionService connectionService;
 
     private final DatabusChainMapper chainMapper;
 
@@ -508,7 +508,7 @@ public class DatabusExecutor {
     }
 
     /**
-     * 把启用的连接（enabled=Y）从 sys_databus_connection 加载并注入到当前执行上下文。
+     * 把启用的连接（enabled=Y）从 databus_connection 加载并注入到当前执行上下文。
      * <p>每次执行都重新查一次 DB，确保连接管理页修改后立即可见；后续如有性能压力可加缓存。
      * <p>单条加载失败不阻断执行（已记录 ERROR 日志），后续组件取该 connectionId 时会抛"未注册"。
      */

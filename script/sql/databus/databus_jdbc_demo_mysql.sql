@@ -1,7 +1,7 @@
 -- ----------------------------
 -- JDBC 连接器实测靶库（MySQL）：独立库 + 专用账号 + 覆盖类型矩阵的测试表
 -- 正本 docs/databus-jdbc-connector-plan.md §十一 阶段 B 验证清单的落地料；
--- 与 sys_databus_connection 里 connection_id='jdbc-mysql-demo' 的种子行配套（同目录 databus_connection.sql）。
+-- 与 databus_connection 里 connection_id='jdbc-mysql-demo' 的种子行配套（同目录 databus_connection.sql）。
 --
 -- 为什么单独一个库：平台自己的库是 ry-vue，JDBC 连接器测的是「平台之外的第三方库」，
 -- 混在 ry-vue 里既污染平台表，也测不出 child-first 装载与独立建池。
@@ -124,7 +124,7 @@ insert into jdbc_write_log (user_id, action, payload) values ('u001', 'init', '�
 -- ============================================================
 -- 跑完本脚本后，当前会话库停在 databus_jdbc_demo（上面第 3 节的 use）。
 -- 接着跑平台侧的 databus_connection.sql / databus_chain_mock_data.sql 前必须先切回平台库，
--- 否则它们会跑到靶库里找 sys_user / sys_databus_connection，报：
+-- 否则它们会跑到靶库里找 sys_user / databus_connection，报：
 --   1146 - Table 'databus_jdbc_demo.sys_user' doesn't exist
 --
 --   use `ry-vue`;      -- 库名带连字符，反引号不能省

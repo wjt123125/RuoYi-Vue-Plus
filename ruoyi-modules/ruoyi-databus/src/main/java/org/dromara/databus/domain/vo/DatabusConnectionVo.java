@@ -4,7 +4,7 @@ import io.github.linpeilie.annotations.AutoMapper;
 import io.github.linpeilie.annotations.AutoMapping;
 import io.github.linpeilie.annotations.ReverseAutoMapping;
 import lombok.Data;
-import org.dromara.databus.domain.SysDatabusConnection;
+import org.dromara.databus.domain.DatabusConnection;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -12,13 +12,13 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 /**
- * 数据总线连接管理视图对象 sys_databus_connection
+ * 数据总线连接管理视图对象 databus_connection
  *
  * @author databus
  */
 @Data
-@AutoMapper(target = SysDatabusConnection.class)
-public class SysDatabusConnectionVo implements Serializable {
+@AutoMapper(target = DatabusConnection.class)
+public class DatabusConnectionVo implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;

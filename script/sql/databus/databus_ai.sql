@@ -9,7 +9,7 @@
 --   databus_metric_ai_hourly  小时级聚合：小时 × 模型 × 链路（chain_code='' 表示该模型合计）。
 --
 -- 大模型不再单独建表：「连接即模型」。协议、地址、密钥、供应商模型名都在
---   sys_databus_connection（connector_type=llm）的 config 里，AI 节点只存 connection_id。
+--   databus_connection（connector_type=llm）的 config 里，AI 节点只存 connection_id。
 --   模型名以供应商模型名（config.model）作为审计与聚合口径。
 -- 本模块既有表均不带 tenant_id，本脚本保持一致。
 -- 幂等：drop/create；本脚本只管 DDL，菜单正本见 script/sql/databus_menu.sql。
@@ -26,7 +26,7 @@ create table databus_ai_call (
     chain_code        varchar(100)   default null              comment '链路编码',
     node_tag          varchar(100)   default null              comment '节点数据空间 tag',
     model             varchar(128)   default null              comment '供应商模型名快照（大模型连接 config.model）',
-    connection_id     varchar(64)    default null              comment '大模型连接标识快照（sys_databus_connection.connection_id）',
+    connection_id     varchar(64)    default null              comment '大模型连接标识快照（databus_connection.connection_id）',
     protocol          varchar(16)    default null              comment '协议快照（openai/ollama）',
     attempt_no        int(11)        not null default 1        comment '尝试序号（传输重试/校验修复重试均递增）',
     prompt_tokens     int(11)        default null              comment '输入 token（供应商返回；未返回留空）',

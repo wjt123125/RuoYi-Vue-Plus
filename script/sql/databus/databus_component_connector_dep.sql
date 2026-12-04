@@ -13,7 +13,7 @@
 --   上游 DDL 写的是 connector_type，但本仓库存进去的值是**能力族**、不是具体 type。
 --   正本 §8.3：「注意是 family 不是 type：组件只认『我要一个 SQL 连接器』，具体是
 --   PostgreSQL 还是 Oracle 由连接行自己决定」。而 connector_type 这个名字在本库已被占用为
---   「具体 type」——sys_databus_connection.connector_type 与 databus_connector_def.type
+--   「具体 type」——databus_connection.connector_type 与 databus_connector_def.type
 --   存的都是 jdbc-postgresql 这一级。同名不同义会让 §15.12.5 的反查写成
 --   where connector_type = 'jdbc-postgresql' 而恒返 0 行：静默错，比报错更难查。
 --   建表时全仓库对本表零引用（Mapper 未落地），改名零成本，故取名实相符的 connector_family。

@@ -10,6 +10,9 @@ import static org.dromara.databus.agent.tool.AgentToolText.trimToNull;
 import org.dromara.common.core.domain.PageResult;
 import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.common.mybatis.core.page.PageQuery;
+import org.dromara.databus.component.schema.model.CmpSchema;
+import org.dromara.databus.component.schema.model.ComponentSchemaBody;
+import org.dromara.databus.component.schema.registry.ComponentSchemaRegistry;
 import org.dromara.databus.domain.bo.DatabusComponentBo;
 import org.dromara.databus.domain.vo.DatabusComponentVo;
 import org.dromara.databus.service.IDatabusComponentService;
@@ -80,6 +83,7 @@ public class DatabusAgentTools {
     private final AgentChainDraftToolSupport chainDraftSupport;
     private final AgentChainRunToolSupport chainRunSupport;
     private final AgentComponentDraftToolSupport componentDraftSupport;
+    private final ComponentSchemaRegistry componentSchemaRegistry;
 
     /**
      * 按关键词检索当前用户自己的链路（只读）。
@@ -542,6 +546,7 @@ public class DatabusAgentTools {
             throw new IllegalArgumentException("componentCode 与 componentId 至少给一个");
         }
 
+        List<String> parts = splitFields(fields);
         DatabusComponentVo cmp;
         if (componentId != null) {
             cmp = componentService.queryById(componentId);
@@ -550,6 +555,14 @@ public class DatabusAgentTools {
             cmp = findComponentByCode(code, null);
             if (cmp == null) {
                 cmp = findComponentByCode(code, STATUS_DRAFT);
+            }
+            if (cmp == null) {
+                // 内置件（@DatabusCmp）没有 databus_component 行，回退到注册中心读注解 schema；
+                // 否则 component_search 能搜到、component_get 却恒报“组件不存在”
+                CmpSchema builtin = findBuiltinSchema(code);
+                if (builtin != null) {
+                    return buildBuiltinPayload(builtin, parts);
+                }
             }
         }
         if (cmp == null) {
@@ -560,8 +573,6 @@ public class DatabusAgentTools {
         if (draft && !Objects.equals(cmp.getCreateBy(), context.userId())) {
             throw new IllegalArgumentException("组件 " + cmp.getComponentCode() + " 是他人的草稿，不可读取");
         }
-
-        List<String> parts = splitFields(fields);
         Map<String, Object> payload = new LinkedHashMap<>();
         if (parts.contains(FIELD_META)) {
             payload.put("id", cmp.getId());
@@ -605,6 +616,61 @@ public class DatabusAgentTools {
             .filter(row -> row.getComponentCode() != null && row.getComponentCode().equalsIgnoreCase(code))
             .findFirst()
             .orElse(null);
+    }
+
+    /**
+     * 按编码定位内置件 schema；注册名大小写不敏感兜底。
+     */
+    private CmpSchema findBuiltinSchema(String code) {
+        CmpSchema schema = componentSchemaRegistry.get(code);
+        if (schema != null) {
+            return schema;
+        }
+        return componentSchemaRegistry.all().stream()
+            .filter(item -> item.code() != null && item.code().equalsIgnoreCase(code))
+            .findFirst()
+            .orElse(null);
+    }
+
+    /**
+     * 内置件载荷：元信息取注解 schema，参数定义由 fields 现序列化成与库内 param_schema 同构的
+     * {"fields":[...]}；scriptBody 为空（源码随 jar，不在组件表）。
+     */
+    private Map<String, Object> buildBuiltinPayload(CmpSchema schema, List<String> parts) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        if (parts.contains(FIELD_META)) {
+            payload.put("id", null);
+            payload.put("code", schema.code());
+            payload.put("name", schema.name());
+            payload.put("shortName", schema.shortName());
+            payload.put("group", schema.group());
+            payload.put("category", null);
+            payload.put("domain", null);
+            payload.put("description", schema.description());
+            payload.put("nodeType", schema.nodeType() == null ? null : schema.nodeType().name());
+            payload.put("editor", schema.editor() == null ? null : schema.editor().name());
+            payload.put("tags", null);
+            payload.put("status", "ENABLED");
+            payload.put("draft", false);
+            payload.put("version", null);
+            payload.put("scriptLang", null);
+            payload.put("deprecated", null);
+            payload.put("deprecateNote", null);
+            payload.put("docUrl", null);
+            payload.put("remark", null);
+            payload.put("source", "SYSTEM");
+        }
+        if (parts.contains(FIELD_SCHEMA)) {
+            payload.put("paramSchema",
+                parseJsonQuietly(JsonUtils.toJsonString(new ComponentSchemaBody(schema.fields()))));
+            payload.put("dataExample", parseJsonQuietly(schema.dataExample()));
+            payload.put("inputSchema", null);
+            payload.put("outputSchema", null);
+        }
+        if (parts.contains(FIELD_SCRIPT)) {
+            payload.put("scriptBody", null);
+        }
+        return payload;
     }
 
     private static PageQuery pageQuery(int offset, int size) {

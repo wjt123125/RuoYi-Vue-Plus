@@ -15,7 +15,7 @@ import java.util.Map;
  *
  * <p>配置以 {@code Map<String, Object>} 形式存储，便于：
  * <ul>
- *   <li>序列化落库（{@code sys_databus_connection.config} 字段存 JSON）</li>
+ *   <li>序列化落库（{@code databus_connection.config} 字段存 JSON）</li>
  *   <li>连接管理页表单按 {@link ConnectorDescriptor#getConfigSchema()} 动态渲染</li>
  *   <li>具体 Connector 实现按自己熟悉的强类型 POJO 反序列化</li>
  * </ul>

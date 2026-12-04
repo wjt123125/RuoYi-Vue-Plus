@@ -11,14 +11,14 @@ import org.dromara.databus.connector.ConnectorRegistry;
 import org.dromara.databus.connector.plugin.PluginManager;
 import org.dromara.databus.domain.DatabusConnectorDef;
 import org.dromara.databus.domain.DatabusMarketItem;
-import org.dromara.databus.domain.SysDatabusConnection;
+import org.dromara.databus.domain.DatabusConnection;
 import org.dromara.databus.domain.vo.DatabusConnectorDefVo;
 import org.dromara.databus.enums.ConnectorDefStatusEnum;
 import org.dromara.databus.enums.OwnerTypeEnum;
 import org.dromara.databus.constant.MarketConstants;
 import org.dromara.databus.mapper.DatabusConnectorDefMapper;
 import org.dromara.databus.mapper.DatabusMarketItemMapper;
-import org.dromara.databus.mapper.SysDatabusConnectionMapper;
+import org.dromara.databus.mapper.DatabusConnectionMapper;
 import org.dromara.databus.service.IDatabusConnectorService;
 import org.dromara.databus.service.support.connector.ConnectorDefQuerySupport;
 import org.dromara.databus.service.support.connector.ConnectorPackageReader;
@@ -81,7 +81,7 @@ public class DatabusConnectorServiceImpl implements IDatabusConnectorService {
 
     private final DatabusConnectorDefMapper defMapper;
 
-    private final SysDatabusConnectionMapper connectionMapper;
+    private final DatabusConnectionMapper connectionMapper;
 
     /**
      * 市场物料行（只为反查上架者 owner_code：def 表自己没有作者列）
@@ -331,10 +331,10 @@ public class DatabusConnectorServiceImpl implements IDatabusConnectorService {
         // 默认拒绝（§15.5 三档第一档）：列出在用连接数，同外键 RESTRICT 语义。
         // 连接按 def 定版后，只统计绑定这一版的连接；未绑定版本的历史连接按 type 计入（无法区分版本）
         if (!force) {
-            Long inUse = connectionMapper.selectCount(Wrappers.<SysDatabusConnection>lambdaQuery()
-                .and(w -> w.eq(SysDatabusConnection::getConnectorDefId, def.getId())
-                    .or(o -> o.eq(SysDatabusConnection::getConnectorType, type)
-                        .isNull(SysDatabusConnection::getConnectorDefId))));
+            Long inUse = connectionMapper.selectCount(Wrappers.<DatabusConnection>lambdaQuery()
+                .and(w -> w.eq(DatabusConnection::getConnectorDefId, def.getId())
+                    .or(o -> o.eq(DatabusConnection::getConnectorType, type)
+                        .isNull(DatabusConnection::getConnectorDefId))));
             if (inUse != null && inUse > 0) {
                 throw new ServiceException("连接器 " + type + " 版本 " + version + " 仍有 " + inUse
                     + " 条在用连接，默认拒绝卸载；确认强制卸载请显式传 force=true（存量连接悬空，自然衰减）");

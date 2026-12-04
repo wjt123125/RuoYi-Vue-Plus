@@ -47,6 +47,8 @@ public class ComponentScriptSupport {
 
     private final ComponentConnectorDepSupport depSupport;
 
+    private final ComponentWriteSupport writeSupport;
+
     /**
      * 保存脚本正文：保存即编译。
      *
@@ -55,6 +57,7 @@ public class ComponentScriptSupport {
      */
     public ScriptSaveResultVo saveScript(ScriptSaveBo bo) {
         DatabusComponent row = requireComponent(bo.getId());
+        writeSupport.assertWritable(row);
         String lang = StringUtils.isBlank(bo.getScriptLang()) ? SCRIPT_LANG_JAVA : bo.getScriptLang().trim();
 
         // 1. 编译 + 结构校验（失败抛 ScriptCompileException，事务尚未开启写操作，自然不落库）
@@ -81,6 +84,7 @@ public class ComponentScriptSupport {
      */
     public ScriptSaveResultVo rollbackScript(ScriptRollbackBo bo) {
         DatabusComponent row = requireComponent(bo.getId());
+        writeSupport.assertWritable(row);
         DatabusComponentVersion target = componentVersionMapper.selectOne(
             Wrappers.<DatabusComponentVersion>lambdaQuery()
                 .eq(DatabusComponentVersion::getComponentId, bo.getId())

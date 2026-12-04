@@ -54,7 +54,7 @@ public class DatabusAiCall extends BaseEntity {
     private String model;
 
     /**
-     * 大模型连接标识快照（sys_databus_connection.connection_id）
+     * 大模型连接标识快照（databus_connection.connection_id）
      */
     private String connectionId;
 

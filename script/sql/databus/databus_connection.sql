@@ -1,5 +1,5 @@
 -- ----------------------------
--- 数据总线连接管理表 sys_databus_connection
+-- 数据总线连接管理表 databus_connection
 -- 1D-P0 步骤 6 建表，2026-09-18 按设计文档 §16 决策重构：
 -- 通用元数据列 + config（明文 JSON）+ credentials（AES 加密 JSON），
 -- 不再为每种 connector 的参数平铺加列，未来新增 connector 零 DDL。
@@ -7,8 +7,8 @@
 -- 注意：credentials 列加密依赖 mybatis-encryptor.enable=true（application.yml），
 --       开关关闭时功能正常但凭据以明文 JSON 落库，仅适合本地开发。
 -- ----------------------------
-drop table if exists sys_databus_connection;
-create table sys_databus_connection (
+drop table if exists databus_connection;
+create table databus_connection (
     id                bigint(20)      not null                  comment '主键id',
     connection_id     varchar(64)     not null                  comment '连接ID（全局唯一，组件层引用）',
     connection_name   varchar(100)    not null                  comment '连接名称（用户可读）',
@@ -48,8 +48,8 @@ create table sys_databus_connection (
 --       endpoint/access_key/apiSecret 按实际 BPM 容器环境修改。
 -- 幂等：先按主键删旧种子（旧 jd 形态 config 一并清掉），再插入 openapi 形态。
 -- ----------------------------
-delete from sys_databus_connection where id = 1762000000000020001;
-insert into sys_databus_connection
+delete from databus_connection where id = 1762000000000020001;
+insert into databus_connection
   (id, connection_id, connection_name, connector_type, config, credentials, enabled, create_time, del_flag, remark)
 values
   (1762000000000020001, 'bpm-default', 'BPM 本地容器', 'bpmHttp',
@@ -72,8 +72,8 @@ values
 --   在页面重存一次即转 AES 密文。建议账号只读——连接的 readOnly 只是弱防线，账号权限才是主防线。
 -- 幂等：先按主键删旧种子再插入（同 bpm-default 段口径）。
 -- ----------------------------
-delete from sys_databus_connection where id = 1762000000000020002;
-insert into sys_databus_connection
+delete from databus_connection where id = 1762000000000020002;
+insert into databus_connection
   (id, connection_id, connection_name, connector_type, config, credentials, enabled, create_time, del_flag, remark)
 values
   (1762000000000020002, 'jdbc-default', 'PostgreSQL 示例库', 'jdbc-postgresql',
@@ -98,8 +98,8 @@ values
 -- 密码为什么明文：手写 INSERT 不经 MyBatis @EncryptField 拦截器，无密文头值读取时原样返回；
 --   在连接管理页重存一次即转 AES。账号 databus_demo 只授权 databus_jdbc_demo 一个库。
 -- ----------------------------
-delete from sys_databus_connection where id = 1762000000000020003;
-insert into sys_databus_connection
+delete from databus_connection where id = 1762000000000020003;
+insert into databus_connection
   (id, connection_id, connection_name, connector_type, config, credentials, enabled, create_time, del_flag, remark)
 values
   (1762000000000020003, 'jdbc-mysql-demo', 'MySQL 实测靶库', 'jdbc-mysql',
@@ -117,11 +117,11 @@ values
 --   参数生成的 AES 密文，可被正常解密；换密钥时在连接管理页重填，脚本不覆盖已改过的凭据。
 -- 幂等：先按主键或 connection_id 删旧种子再插入。
 -- ----------------------------
-delete from sys_databus_connection
+delete from databus_connection
  where id in (1762000000000020011, 1762000000000020012)
     or connection_id in ('llm-qwen-flash', 'llm-deepseek');
 
-insert into sys_databus_connection
+insert into databus_connection
   (id, connection_id, connection_name, connector_type, config, credentials, enabled,
    create_dept, create_by, create_time, del_flag, remark)
 values

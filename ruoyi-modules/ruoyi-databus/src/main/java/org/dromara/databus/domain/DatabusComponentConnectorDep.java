@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
  *
  * <p>列名 {@code connectorFamily} 存的是**能力族**不是具体 type：{@code jdbc} 覆盖
  * {@code jdbc-postgresql} / {@code jdbc-oracle} …，{@code bpmHttp} 是单成员族。组件只声明族，
- * 具体连哪个库由连接行 {@code sys_databus_connection.connector_type} 决定，
+ * 具体连哪个库由连接行 {@code databus_connection.connector_type} 决定，
  * 故依赖关系天然只能落在族这一级（理由全文见 script/sql/databus_component_connector_dep.sql 文件头）。
  *
  * <p>不继承 {@code BaseEntity}：本表只有四列，无 create_by / update_time 等审计列

@@ -3,9 +3,9 @@ package org.dromara.databus.service;
 import org.dromara.common.core.domain.PageResult;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.databus.connector.Connection;
-import org.dromara.databus.domain.bo.SysDatabusConnectionBo;
+import org.dromara.databus.domain.bo.DatabusConnectionBo;
 import org.dromara.databus.domain.vo.ConnectionOptionVo;
-import org.dromara.databus.domain.vo.SysDatabusConnectionVo;
+import org.dromara.databus.domain.vo.DatabusConnectionVo;
 
 import java.util.Collection;
 import java.util.List;
@@ -15,20 +15,20 @@ import java.util.List;
  *
  * <p>职责：
  * <ul>
- *   <li>CRUD sys_databus_connection 表</li>
- *   <li>{@link #testConnection(SysDatabusConnectionBo)} 调对应 Connector 实测连通性</li>
+ *   <li>CRUD databus_connection 表</li>
+ *   <li>{@link #testConnection(DatabusConnectionBo)} 调对应 Connector 实测连通性</li>
  *   <li>{@link #loadEnabledConnections()} 把启用的连接转运行时 {@link Connection} 列表，
  *       供 {@code DatabusExecutor} 在每次执行链路前注入到 {@code DatabusContext}</li>
  * </ul>
  *
  * @author databus
  */
-public interface ISysDatabusConnectionService {
+public interface IDatabusConnectionService {
 
     /**
      * 查询单条连接详情。
      */
-    SysDatabusConnectionVo queryById(Long id);
+    DatabusConnectionVo queryById(Long id);
 
     /**
      * 查询启用连接的轻量选项（编辑器 ConnectionSelect 控件用）：
@@ -39,17 +39,17 @@ public interface ISysDatabusConnectionService {
     /**
      * 分页查询连接列表（支持 connectionId / connectionName / connectorType / enabled 模糊与等值过滤）。
      */
-    PageResult<SysDatabusConnectionVo> queryPageList(SysDatabusConnectionBo bo, PageQuery pageQuery);
+    PageResult<DatabusConnectionVo> queryPageList(DatabusConnectionBo bo, PageQuery pageQuery);
 
     /**
      * 新增连接。connectionId 在未删除记录中必须唯一。
      */
-    Boolean insertByBo(SysDatabusConnectionBo bo);
+    Boolean insertByBo(DatabusConnectionBo bo);
 
     /**
      * 修改连接。connectionId 修改时也要校验唯一。
      */
-    Boolean updateByBo(SysDatabusConnectionBo bo);
+    Boolean updateByBo(DatabusConnectionBo bo);
 
     /**
      * 批量删除连接（逻辑删除）。
@@ -65,7 +65,7 @@ public interface ISysDatabusConnectionService {
      * @param bo 连接配置（无需先落库，前端"测试连接"按钮直接传当前表单值）
      * @return Connector 返回的成功提示信息
      */
-    Object testConnection(SysDatabusConnectionBo bo);
+    Object testConnection(DatabusConnectionBo bo);
 
     /**
      * 把启用的连接（enabled=Y）从 DB 加载并转换为运行时 {@link Connection} 列表。

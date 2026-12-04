@@ -13,7 +13,7 @@ import org.dromara.databus.mapper.DatabusChainMapper;
 import org.dromara.databus.mapper.DatabusComponentMapper;
 import org.dromara.databus.mapper.DatabusExecutionMapper;
 import org.dromara.databus.mapper.DatabusExecutionNodeMapper;
-import org.dromara.databus.service.ISysDatabusConnectionService;
+import org.dromara.databus.service.IDatabusConnectionService;
 import org.dromara.databus.service.support.chain.ChainRuleDbPublisher;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -49,7 +49,7 @@ import static org.mockito.Mockito.when;
  * <ul>
  *     <li>{@link ChainRuleDbPublisher} 虽是 {@code @Component} 但构造需要 {@code DataSource}
  *     与 {@code spring.application.name}，测试不连库且不走发布，按类型排除；</li>
- *     <li>{@link DatabusExecutor} 构造需要 {@link ISysDatabusConnectionService} 与
+ *     <li>{@link DatabusExecutor} 构造需要 {@link IDatabusConnectionService} 与
  *     {@link DatabusChainMapper}：前者实现类是 {@code @Service} 已被注解过滤，
  *     补一个 Mockito 桩（返回空连接列表）；后者是 MyBatis Mapper，本上下文不装配
  *     mybatis，同样补桩——未打桩的 {@code selectOne} 默认返回 null，而
@@ -103,8 +103,8 @@ public class DatabusSmokeTestApplication {
      * 语义等同于「没有启用的连接」，引擎链路（含纯本地 setValue/WHEN）不受影响。
      */
     @Bean
-    public ISysDatabusConnectionService sysDatabusConnectionService() {
-        ISysDatabusConnectionService connectionService = mock(ISysDatabusConnectionService.class);
+    public IDatabusConnectionService databusConnectionService() {
+        IDatabusConnectionService connectionService = mock(IDatabusConnectionService.class);
         when(connectionService.loadEnabledConnections()).thenReturn(List.of());
         return connectionService;
     }

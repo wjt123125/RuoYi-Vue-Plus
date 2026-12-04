@@ -16,7 +16,7 @@ public final class CommonConstants {
     /* ---------------- 通用标记位 ---------------- */
 
     /**
-     * 启用 / 是（sys_databus_connection.enabled、databus_component.is_script 等 Y/N 列）
+     * 启用 / 是（databus_connection.enabled、databus_component.is_script 等 Y/N 列）
      */
     public static final String FLAG_YES = "Y";
 

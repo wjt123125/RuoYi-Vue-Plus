@@ -17,15 +17,15 @@ import org.dromara.databus.connector.ConnectorRegistry;
 import org.dromara.databus.util.JsonCodec;
 import org.dromara.databus.domain.DatabusChain;
 import org.dromara.databus.domain.DatabusConnectorDef;
-import org.dromara.databus.domain.SysDatabusConnection;
-import org.dromara.databus.domain.bo.SysDatabusConnectionBo;
+import org.dromara.databus.domain.DatabusConnection;
+import org.dromara.databus.domain.bo.DatabusConnectionBo;
 import org.dromara.databus.domain.vo.ConnectionOptionVo;
-import org.dromara.databus.domain.vo.SysDatabusConnectionVo;
+import org.dromara.databus.domain.vo.DatabusConnectionVo;
 import org.dromara.databus.enums.ConnectorDefStatusEnum;
 import org.dromara.databus.mapper.DatabusChainMapper;
 import org.dromara.databus.mapper.DatabusConnectorDefMapper;
-import org.dromara.databus.mapper.SysDatabusConnectionMapper;
-import org.dromara.databus.service.ISysDatabusConnectionService;
+import org.dromara.databus.mapper.DatabusConnectionMapper;
+import org.dromara.databus.service.IDatabusConnectionService;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -45,8 +45,8 @@ import static org.dromara.databus.constant.CommonConstants.FLAG_YES;
  *
  * <p>核心职责：
  * <ul>
- *   <li>CRUD sys_databus_connection 表（通用列 + config 明文 JSON + credentials 加密 JSON，见设计文档 §16）</li>
- *   <li>{@link #testConnection(SysDatabusConnectionBo)} 调 Connector 实测连通性</li>
+ *   <li>CRUD databus_connection 表（通用列 + config 明文 JSON + credentials 加密 JSON，见设计文档 §16）</li>
+ *   <li>{@link #testConnection(DatabusConnectionBo)} 调 Connector 实测连通性</li>
  *   <li>{@link #loadEnabledConnections()} 把启用的 DB 记录转运行时 {@link Connection} 列表（两份 JSON 合并为全量 config Map）</li>
  * </ul>
  *
@@ -62,9 +62,9 @@ import static org.dromara.databus.constant.CommonConstants.FLAG_YES;
 @Slf4j
 @RequiredArgsConstructor
 @Service
-public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionService {
+public class DatabusConnectionServiceImpl implements IDatabusConnectionService {
 
-    private final SysDatabusConnectionMapper connectionMapper;
+    private final DatabusConnectionMapper connectionMapper;
 
     private final DatabusConnectorDefMapper connectorDefMapper;
 
@@ -73,17 +73,17 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
     private final DatabusChainMapper chainMapper;
 
     @Override
-    public SysDatabusConnectionVo queryById(Long id) {
-        SysDatabusConnection entity = connectionMapper.selectById(id);
+    public DatabusConnectionVo queryById(Long id) {
+        DatabusConnection entity = connectionMapper.selectById(id);
         return entity == null ? null : entityToVo(entity);
     }
 
     @Override
     public List<ConnectionOptionVo> queryOptions() {
-        List<SysDatabusConnection> entities = connectionMapper.selectList(
-            Wrappers.<SysDatabusConnection>lambdaQuery()
-                .eq(SysDatabusConnection::getEnabled, FLAG_YES)
-                .orderByAsc(SysDatabusConnection::getId));
+        List<DatabusConnection> entities = connectionMapper.selectList(
+            Wrappers.<DatabusConnection>lambdaQuery()
+                .eq(DatabusConnection::getEnabled, FLAG_YES)
+                .orderByAsc(DatabusConnection::getId));
         // 同一 type 的连接可能有多行（多套库），族是 type 的静态属性，缓存一次避免重复 describe()
         Map<String, String> familyCache = new LinkedHashMap<>();
         return entities.stream()
@@ -121,19 +121,19 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
     }
 
     @Override
-    public PageResult<SysDatabusConnectionVo> queryPageList(SysDatabusConnectionBo bo, PageQuery pageQuery) {
-        LambdaQueryWrapper<SysDatabusConnection> lqw = buildQueryWrapper(bo);
-        lqw.orderByDesc(SysDatabusConnection::getUpdateTime)
-            .orderByDesc(SysDatabusConnection::getId);
-        Page<SysDatabusConnection> page = connectionMapper.selectPage(pageQuery.build(), lqw);
-        List<SysDatabusConnectionVo> voList = page.getRecords().stream()
+    public PageResult<DatabusConnectionVo> queryPageList(DatabusConnectionBo bo, PageQuery pageQuery) {
+        LambdaQueryWrapper<DatabusConnection> lqw = buildQueryWrapper(bo);
+        lqw.orderByDesc(DatabusConnection::getUpdateTime)
+            .orderByDesc(DatabusConnection::getId);
+        Page<DatabusConnection> page = connectionMapper.selectPage(pageQuery.build(), lqw);
+        List<DatabusConnectionVo> voList = page.getRecords().stream()
             .map(this::entityToVo)
             .toList();
         return PageResult.build(voList, page.getTotal());
     }
 
     @Override
-    public Boolean insertByBo(SysDatabusConnectionBo bo) {
+    public Boolean insertByBo(DatabusConnectionBo bo) {
         // 连接ID 不在表单里填：后端按「类型-随机串」生成，保证可读且全局唯一
         if (StringUtils.isBlank(bo.getConnectionId())) {
             bo.setConnectionId(generateConnectionId(bo.getConnectorType()));
@@ -142,7 +142,7 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
         DatabusConnectorDef def = resolveDef(bo);
         validateConnectorAvailable(def);
         validateRequiredSensitive(def, normalizeConfig(bo));
-        SysDatabusConnection add = buildEntityFromBo(bo, def);
+        DatabusConnection add = buildEntityFromBo(bo, def);
         add.setId(null);
         boolean flag = connectionMapper.insert(add) > 0;
         if (flag) {
@@ -152,8 +152,8 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
     }
 
     @Override
-    public Boolean updateByBo(SysDatabusConnectionBo bo) {
-        SysDatabusConnection existing = connectionMapper.selectById(bo.getId());
+    public Boolean updateByBo(DatabusConnectionBo bo) {
+        DatabusConnection existing = connectionMapper.selectById(bo.getId());
         if (existing == null) {
             throw new ServiceException("连接不存在或已删除");
         }
@@ -162,7 +162,7 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
         validateConnectorAvailable(def);
         // 敏感字段留空表示不修改：按 descriptor 的 sensitive 声明从库中旧值补齐，避免空值覆盖
         mergeMissingSensitive(normalizeConfig(bo), existing, def);
-        SysDatabusConnection update = buildEntityFromBo(bo, def);
+        DatabusConnection update = buildEntityFromBo(bo, def);
         return connectionMapper.updateById(update) > 0;
     }
 
@@ -173,12 +173,12 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
     }
 
     @Override
-    public Object testConnection(SysDatabusConnectionBo bo) {
+    public Object testConnection(DatabusConnectionBo bo) {
         if (StringUtils.isBlank(bo.getConnectorType()) && bo.getConnectorDefId() == null) {
             throw new ServiceException("Connector 类型不能为空");
         }
         // 编辑场景敏感字段留空表示沿用原值：从库中取回再实测，否则测的是空密码
-        SysDatabusConnection existing = null;
+        DatabusConnection existing = null;
         if (bo.getId() != null) {
             existing = connectionMapper.selectById(bo.getId());
             if (existing == null) {
@@ -208,13 +208,13 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
 
     @Override
     public List<Connection> loadEnabledConnections() {
-        LambdaQueryWrapper<SysDatabusConnection> lqw = Wrappers.<SysDatabusConnection>lambdaQuery()
-            .eq(SysDatabusConnection::getEnabled, FLAG_YES);
-        List<SysDatabusConnection> entities = connectionMapper.selectList(lqw);
+        LambdaQueryWrapper<DatabusConnection> lqw = Wrappers.<DatabusConnection>lambdaQuery()
+            .eq(DatabusConnection::getEnabled, FLAG_YES);
+        List<DatabusConnection> entities = connectionMapper.selectList(lqw);
         // 一批取回所有被引用的 def 行：运行时 Connection 要带上锁定版本，
         // 组件脚本才能用 ofType(type, version) 精确命中，而不是被「最新版」接管
         Set<Long> defIds = entities.stream()
-            .map(SysDatabusConnection::getConnectorDefId)
+            .map(DatabusConnection::getConnectorDefId)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet());
         // 用可变 Map 而非 Map.of()：defIds 为空时连接自身的 connectorDefId 也是 null，
@@ -223,7 +223,7 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
             : connectorDefMapper.selectByIds(defIds).stream()
                 .collect(Collectors.toMap(DatabusConnectorDef::getId, d -> d));
         List<Connection> connections = new ArrayList<>(entities.size());
-        for (SysDatabusConnection entity : entities) {
+        for (DatabusConnection entity : entities) {
             try {
                 connections.add(toRuntimeConnection(entity, defs.get(entity.getConnectorDefId())));
             } catch (Exception e) {
@@ -240,9 +240,9 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
         if (StringUtils.isBlank(connectionId)) {
             throw new ServiceException("请先选择大模型连接");
         }
-        SysDatabusConnection entity = connectionMapper.selectOne(
-            Wrappers.<SysDatabusConnection>lambdaQuery()
-                .eq(SysDatabusConnection::getConnectionId, connectionId));
+        DatabusConnection entity = connectionMapper.selectOne(
+            Wrappers.<DatabusConnection>lambdaQuery()
+                .eq(DatabusConnection::getConnectionId, connectionId));
         if (entity == null) {
             throw new ServiceException("大模型连接不存在: " + connectionId);
         }
@@ -256,20 +256,20 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
 
     // ---------------------------- 查询与校验 ----------------------------
 
-    private LambdaQueryWrapper<SysDatabusConnection> buildQueryWrapper(SysDatabusConnectionBo bo) {
-        LambdaQueryWrapper<SysDatabusConnection> lqw = Wrappers.lambdaQuery();
+    private LambdaQueryWrapper<DatabusConnection> buildQueryWrapper(DatabusConnectionBo bo) {
+        LambdaQueryWrapper<DatabusConnection> lqw = Wrappers.lambdaQuery();
         if (bo != null) {
             lqw.like(StringUtils.isNotBlank(bo.getConnectionId()),
-                SysDatabusConnection::getConnectionId, bo.getConnectionId());
+                DatabusConnection::getConnectionId, bo.getConnectionId());
             lqw.like(StringUtils.isNotBlank(bo.getConnectionName()),
-                SysDatabusConnection::getConnectionName, bo.getConnectionName());
+                DatabusConnection::getConnectionName, bo.getConnectionName());
             lqw.eq(StringUtils.isNotBlank(bo.getConnectorType()),
-                SysDatabusConnection::getConnectorType, bo.getConnectorType());
+                DatabusConnection::getConnectorType, bo.getConnectorType());
             // 同 type 多版本共存：按 def 精确筛「这一版的连接」，卸载前查在用数要用到
             lqw.eq(bo.getConnectorDefId() != null,
-                SysDatabusConnection::getConnectorDefId, bo.getConnectorDefId());
+                DatabusConnection::getConnectorDefId, bo.getConnectorDefId());
             lqw.eq(StringUtils.isNotBlank(bo.getEnabled()),
-                SysDatabusConnection::getEnabled, bo.getEnabled());
+                DatabusConnection::getEnabled, bo.getEnabled());
         }
         return lqw;
     }
@@ -285,8 +285,8 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
         String prefix = StringUtils.isBlank(connectorType) ? "conn" : connectorType.trim();
         for (int i = 0; i < 5; i++) {
             String candidate = prefix + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-            Long count = connectionMapper.selectCount(Wrappers.<SysDatabusConnection>lambdaQuery()
-                .eq(SysDatabusConnection::getConnectionId, candidate));
+            Long count = connectionMapper.selectCount(Wrappers.<DatabusConnection>lambdaQuery()
+                .eq(DatabusConnection::getConnectionId, candidate));
             if (count == null || count == 0) {
                 return candidate;
             }
@@ -297,11 +297,11 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
     /**
      * 校验 connectionId 在未删除记录中唯一。
      */
-    private void validateConnectionIdUnique(SysDatabusConnectionBo bo) {
+    private void validateConnectionIdUnique(DatabusConnectionBo bo) {
         Long currentId = bo.getId() == null ? -1L : bo.getId();
-        Long count = connectionMapper.selectCount(Wrappers.<SysDatabusConnection>lambdaQuery()
-            .eq(SysDatabusConnection::getConnectionId, bo.getConnectionId())
-            .ne(SysDatabusConnection::getId, currentId));
+        Long count = connectionMapper.selectCount(Wrappers.<DatabusConnection>lambdaQuery()
+            .eq(DatabusConnection::getConnectionId, bo.getConnectionId())
+            .ne(DatabusConnection::getId, currentId));
         if (count != null && count > 0) {
             throw new ServiceException("连接ID '" + bo.getConnectionId() + "' 已存在");
         }
@@ -312,7 +312,7 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
      * <p>显式传 connectorDefId 时以它为准（并校验与 connectorType 一致）；未传时按 type 取
      * 最新启用的版本并回填——保证新连接一定有明确版本，不会被将来上传的新版本静默接管。
      */
-    private DatabusConnectorDef resolveDef(SysDatabusConnectionBo bo) {
+    private DatabusConnectorDef resolveDef(DatabusConnectionBo bo) {
         DatabusConnectorDef def;
         if (bo.getConnectorDefId() != null) {
             def = connectorDefMapper.selectById(bo.getConnectorDefId());
@@ -364,9 +364,9 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
         if (ids == null || ids.isEmpty()) {
             return;
         }
-        List<SysDatabusConnection> connections = connectionMapper.selectByIds(ids);
+        List<DatabusConnection> connections = connectionMapper.selectByIds(ids);
         List<String> connectionIds = connections.stream()
-            .map(SysDatabusConnection::getConnectionId)
+            .map(DatabusConnection::getConnectionId)
             .filter(StringUtils::isNotBlank)
             .toList();
         if (connectionIds.isEmpty()) {
@@ -410,8 +410,8 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
      * BO → 实体（通用列直映；config Map 按 descriptor 的 sensitive 标记
      * 拆成 config（明文）与 credentials（加密）两份 JSON）。
      */
-    private SysDatabusConnection buildEntityFromBo(SysDatabusConnectionBo bo, DatabusConnectorDef def) {
-        SysDatabusConnection entity = new SysDatabusConnection();
+    private DatabusConnection buildEntityFromBo(DatabusConnectionBo bo, DatabusConnectorDef def) {
+        DatabusConnection entity = new DatabusConnection();
         entity.setId(bo.getId());
         entity.setConnectionId(bo.getConnectionId());
         entity.setConnectionName(bo.getConnectionName());
@@ -453,7 +453,7 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
      * <p>拷贝而不是直接用：反序列化出来的 Map 实现不保证可变，后面 {@link #mergeMissingSensitive}
      * 要往里 put。写回 BO 是为了让 {@link #buildEntityFromBo} 拿到补齐后的同一份。
      */
-    private Map<String, Object> normalizeConfig(SysDatabusConnectionBo bo) {
+    private Map<String, Object> normalizeConfig(DatabusConnectionBo bo) {
         Map<String, Object> config = bo.getConfig() == null
             ? new LinkedHashMap<>() : new LinkedHashMap<>(bo.getConfig());
         bo.setConfig(config);
@@ -482,7 +482,7 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
      * <p>对 descriptor 标记的每个 sensitive key，新 config 未提供或为空时，
      * 从旧 credentials（已由 MyBatis 解密）取回；旧值也空则拦，避免敏感字段被覆盖丢失。
      */
-    private void mergeMissingSensitive(Map<String, Object> config, SysDatabusConnection existing, DatabusConnectorDef def) {
+    private void mergeMissingSensitive(Map<String, Object> config, DatabusConnection existing, DatabusConnectorDef def) {
         Set<String> sensitiveKeys = sensitiveKeys(def);
         if (sensitiveKeys.isEmpty()) {
             return;
@@ -507,7 +507,7 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
     /**
      * BO → 运行时连接（testConnection 用，未落库也能测试；无需拆敏感字段）。
      */
-    private Connection boToRuntimeConnection(SysDatabusConnectionBo bo, DatabusConnectorDef def) {
+    private Connection boToRuntimeConnection(DatabusConnectionBo bo, DatabusConnectorDef def) {
         Connection conn = new Connection();
         conn.setId(bo.getConnectionId());
         conn.setName(bo.getConnectionName());
@@ -520,7 +520,7 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
     /**
      * 实体 → 运行时连接（执行链路注入用）：config 与 credentials 解密后合并为全量 Map。
      */
-    private Connection toRuntimeConnection(SysDatabusConnection entity, DatabusConnectorDef def) {
+    private Connection toRuntimeConnection(DatabusConnection entity, DatabusConnectorDef def) {
         Connection conn = new Connection();
         conn.setId(entity.getConnectionId());
         conn.setName(entity.getConnectionName());
@@ -541,8 +541,8 @@ public class SysDatabusConnectionServiceImpl implements ISysDatabusConnectionSer
      * 前端敏感输入框常态空白，留空即表示沿用原值（update/test 两条路径都由
      * {@link #mergeMissingSensitive} 从库中补齐），填新值才替换。
      */
-    private SysDatabusConnectionVo entityToVo(SysDatabusConnection entity) {
-        SysDatabusConnectionVo vo = new SysDatabusConnectionVo();
+    private DatabusConnectionVo entityToVo(DatabusConnection entity) {
+        DatabusConnectionVo vo = new DatabusConnectionVo();
         vo.setId(entity.getId());
         vo.setConnectionId(entity.getConnectionId());
         vo.setConnectionName(entity.getConnectionName());

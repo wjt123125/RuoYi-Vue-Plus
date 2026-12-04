@@ -11,10 +11,10 @@ import org.dromara.common.log.enums.BusinessType;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.redis.annotation.RepeatSubmit;
 import org.dromara.common.web.core.BaseController;
-import org.dromara.databus.domain.bo.SysDatabusConnectionBo;
+import org.dromara.databus.domain.bo.DatabusConnectionBo;
 import org.dromara.databus.domain.vo.ConnectionOptionVo;
-import org.dromara.databus.domain.vo.SysDatabusConnectionVo;
-import org.dromara.databus.service.ISysDatabusConnectionService;
+import org.dromara.databus.domain.vo.DatabusConnectionVo;
+import org.dromara.databus.service.IDatabusConnectionService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,16 +41,16 @@ import java.util.List;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/databus/connection")
-public class SysDatabusConnectionController extends BaseController {
+public class DatabusConnectionController extends BaseController {
 
-    private final ISysDatabusConnectionService connectionService;
+    private final IDatabusConnectionService connectionService;
 
     /**
      * 分页查询连接列表。
      */
     @SaCheckPermission("databus:connection:list")
     @GetMapping("/list")
-    public R<PageResult<SysDatabusConnectionVo>> list(SysDatabusConnectionBo bo, PageQuery pageQuery) {
+    public R<PageResult<DatabusConnectionVo>> list(DatabusConnectionBo bo, PageQuery pageQuery) {
         return R.ok(connectionService.queryPageList(bo, pageQuery));
     }
 
@@ -69,7 +69,7 @@ public class SysDatabusConnectionController extends BaseController {
      */
     @SaCheckPermission("databus:connection:query")
     @GetMapping("/{id}")
-    public R<SysDatabusConnectionVo> getInfo(@NotNull(message = "主键不能为空")
+    public R<DatabusConnectionVo> getInfo(@NotNull(message = "主键不能为空")
                                               @PathVariable("id") Long id) {
         return R.ok(connectionService.queryById(id));
     }
@@ -81,7 +81,7 @@ public class SysDatabusConnectionController extends BaseController {
     @Log(title = "数据总线连接", businessType = BusinessType.INSERT)
     @RepeatSubmit
     @PostMapping()
-    public R<Void> add(@Validated @RequestBody SysDatabusConnectionBo bo) {
+    public R<Void> add(@Validated @RequestBody DatabusConnectionBo bo) {
         return toAjax(connectionService.insertByBo(bo));
     }
 
@@ -92,7 +92,7 @@ public class SysDatabusConnectionController extends BaseController {
     @Log(title = "数据总线连接", businessType = BusinessType.UPDATE)
     @RepeatSubmit
     @PutMapping()
-    public R<Void> edit(@Validated @RequestBody SysDatabusConnectionBo bo) {
+    public R<Void> edit(@Validated @RequestBody DatabusConnectionBo bo) {
         return toAjax(connectionService.updateByBo(bo));
     }
 
@@ -114,7 +114,7 @@ public class SysDatabusConnectionController extends BaseController {
     @SaCheckPermission("databus:connection:test")
     @Log(title = "数据总线连接测试", businessType = BusinessType.OTHER)
     @PostMapping("/test")
-    public R<Object> test(@Validated @RequestBody SysDatabusConnectionBo bo) {
+    public R<Object> test(@Validated @RequestBody DatabusConnectionBo bo) {
         return R.ok("测试成功", connectionService.testConnection(bo));
     }
 

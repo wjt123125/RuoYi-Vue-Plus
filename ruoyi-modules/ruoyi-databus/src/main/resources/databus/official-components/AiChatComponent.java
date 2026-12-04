@@ -1,7 +1,7 @@
-package org.dromara.databus.component.ai;
+package org.dromara.databus.script;
 
-import com.yomahub.liteflow.annotation.LiteflowComponent;
 import jakarta.annotation.Resource;
+import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.databus.ai.audit.AiCallAuditor;
@@ -28,11 +28,17 @@ import org.dromara.databus.ai.schema.SchemaRepairLoop;
 import org.dromara.databus.ai.schema.SchemaRepairLoop.RepairRequest;
 import org.dromara.databus.ai.schema.SchemaValidationException;
 import org.dromara.databus.component.DatabusNodeComponent;
-import org.dromara.databus.component.config.AiChatConfig;
 import org.dromara.databus.component.schema.annotation.DatabusCmp;
+import org.dromara.databus.component.schema.annotation.DatabusProp;
+import org.dromara.databus.component.schema.enums.ExprRole;
+import org.dromara.databus.component.schema.enums.WidgetKind;
 import org.dromara.databus.domain.DatabusAiCall;
 import org.dromara.databus.executor.trace.ExecutionTrace;
 import org.dromara.databus.util.JsonCodec;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.JsonDeserializer;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -62,7 +68,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @author databus
  */
 @Slf4j
-@LiteflowComponent("aiChat")
 @DatabusCmp(
     code = "aiChat",
     name = "AI 推理",
@@ -72,7 +77,7 @@ import java.util.concurrent.atomic.AtomicInteger;
     group = "ai",
     sort = 10,
     description = "调用连接管理里配置的大模型连接，按 Prompt 渲染上游数据，输出文本或结构化 JSON 并写入数据空间",
-    cfg = AiChatConfig.class,
+    cfg = AiChatComponent.Cfg.class,
     dataExample = "{\"title\":\"示例标题\",\"sentiment\":\"positive\"}"
 )
 public class AiChatComponent extends DatabusNodeComponent {
@@ -160,7 +165,7 @@ public class AiChatComponent extends DatabusNodeComponent {
 
     @Override
     public void process() throws Exception {
-        AiChatConfig cfg = this.getCmpData(AiChatConfig.class);
+        Cfg cfg = this.getCmpData(Cfg.class);
         validateConfig(cfg);
 
         String connectionId = trim(cfg.getConnectionId());
@@ -229,7 +234,7 @@ public class AiChatComponent extends DatabusNodeComponent {
     /**
      * 必填项校验：模型、用户提示词、输出路径；json 模式额外校验 Schema。
      */
-    private void validateConfig(AiChatConfig cfg) {
+    private void validateConfig(Cfg cfg) {
         if (cfg == null) {
             throw new ServiceException("AI 推理组件缺少配置（tag=" + this.getTag() + "）");
         }
@@ -476,14 +481,14 @@ public class AiChatComponent extends DatabusNodeComponent {
     /**
      * 采样温度：节点配置优先，未配置时兜底 0.2。
      */
-    private Double resolveTemperature(AiChatConfig cfg) {
+    private Double resolveTemperature(Cfg cfg) {
         return cfg.getTemperature() == null ? DEFAULT_TEMPERATURE : cfg.getTemperature();
     }
 
     /**
      * 输出上限：节点配置优先，未配置时兜底 1024。
      */
-    private Integer resolveMaxTokens(AiChatConfig cfg) {
+    private Integer resolveMaxTokens(Cfg cfg) {
         return cfg.getMaxTokens() == null ? DEFAULT_MAX_TOKENS : cfg.getMaxTokens();
     }
 
@@ -543,5 +548,120 @@ public class AiChatComponent extends DatabusNodeComponent {
                             RenderedPrompt rendered, ResponseFormat initialFormat, String capability,
                             Double temperature, Integer maxTokens, Integer timeoutSeconds,
                             int repairRetries, String promptHash) {
+    }
+
+    /**
+     * AI 推理组件（aiChat）的节点参数。
+     * <p>
+     * 节点只引用连接管理里的一条大模型连接（type=llm），协议、地址、密钥、模型名都在连接里；
+     * Prompt 模板支持 {@code {{ $.路径 }}} 与 4 个内置变量
+     * （{@code _executionId / _nodeId / _chainCode / _now}）。
+     * <pre>
+     * {
+     *   "connectionId": "llm-3f9a1c07",
+     *   "systemPrompt": "你是内容分类助手",
+     *   "userPrompt": "标题：{{ $.request.title }}",
+     *   "temperature": 0.2,
+     *   "maxTokens": 1024,
+     *   "outputMode": "json",
+     *   "outputSchema": "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"sentiment\"],\"properties\":{\"sentiment\":{\"type\":\"string\"}}}",
+     *   "path": "$.aiResult",
+     *   "timeoutSeconds": 60,
+     *   "repairRetries": 1
+     * }
+     * </pre>
+     */
+    @Data
+    public static class Cfg {
+
+        /**
+         * 大模型连接 ID：从连接管理里选一条已启用的 type=llm 连接；
+         * 协议、地址、密钥、模型名都在连接里，节点内不重复填写。
+         */
+        @DatabusProp(label = "大模型连接", widget = WidgetKind.SELECT, required = true, order = 1,
+            description = "选择连接管理里已启用的大模型连接；节点内不填密钥、服务地址和模型名")
+        private String connectionId;
+
+        /**
+         * 系统提示词，支持 {{ $.路径 }} 与 4 个内置变量。
+         */
+        @DatabusProp(label = "System Prompt", widget = WidgetKind.TEXTAREA, order = 2,
+            description = "支持 {{ $.路径 }} 与 4 个内置变量")
+        private String systemPrompt;
+
+        /**
+         * 用户提示词（必填），支持 {{ $.路径 }} 与 4 个内置变量。
+         */
+        @DatabusProp(label = "User Prompt", widget = WidgetKind.TEXTAREA, required = true, order = 3,
+            description = "支持 {{ $.路径 }} 与 4 个内置变量")
+        private String userPrompt;
+
+        /**
+         * 采样温度；为空时兜底 0.2。
+         */
+        @DatabusProp(label = "温度", widget = WidgetKind.NUMBER, order = 4, placeholder = "0.2")
+        private Double temperature;
+
+        /**
+         * 单次输出上限（token）；为空时兜底 1024。
+         */
+        @DatabusProp(label = "最大 Token", widget = WidgetKind.NUMBER, order = 5, placeholder = "1024")
+        private Integer maxTokens;
+
+        /**
+         * 输出格式：json=结构化输出 / text=纯文本，缺省 json。
+         */
+        @DatabusProp(label = "输出格式", widget = WidgetKind.SELECT, order = 6,
+            options = {
+                @DatabusProp.Option(label = "JSON", value = "json"),
+                @DatabusProp.Option(label = "纯文本", value = "text")
+            })
+        private String outputMode = "json";
+
+        /**
+         * 输出 JSON Schema（json 模式必填）。字段值应为 JSON 文本；
+         * 历史链路和 AI 生成的节点数据可能写成对象，由 {@link OutputSchemaTextDeserializer} 统一收敛。
+         */
+        @JsonDeserialize(using = OutputSchemaTextDeserializer.class)
+        @DatabusProp(label = "输出 Schema", widget = WidgetKind.JSON, order = 7,
+            description = "json 模式必填；根必须是 object，最多两层，每个 object 需声明 additionalProperties")
+        private String outputSchema;
+
+        /**
+         * 兼容对象形态的 outputSchema：LiteFlow 用 Jackson2 读节点参数，
+         * 文本原样返回，对象转回 JSON 文本，后续 parseOutputSchema 仍按单一文本入口处理。
+         */
+        public static class OutputSchemaTextDeserializer extends JsonDeserializer<String> {
+
+            @Override
+            public String deserialize(JsonParser parser, DeserializationContext context) throws java.io.IOException {
+                com.fasterxml.jackson.databind.JsonNode node = parser.readValueAsTree();
+                if (node == null || node.isNull()) {
+                    return null;
+                }
+                return node.isTextual() ? node.asText() : node.toString();
+            }
+        }
+
+        /**
+         * 输出写入数据空间的路径（裸 JSONPath）。
+         */
+        @DatabusProp(label = "输出路径", exprRole = ExprRole.TARGET, required = true, order = 8,
+            placeholder = "$.aiResult")
+        private String path;
+
+        /**
+         * 读取超时（秒）；0 或空取默认 60 秒，上限 600。
+         */
+        @DatabusProp(label = "超时（秒）", widget = WidgetKind.NUMBER, order = 9,
+            description = "0 或空取默认 60 秒，上限 600")
+        private Integer timeoutSeconds;
+
+        /**
+         * 校验失败后的修复次数，0~2，缺省 1。
+         */
+        @DatabusProp(label = "修复重试", widget = WidgetKind.NUMBER, order = 10,
+            description = "校验失败后的修复次数，0~2，默认 1")
+        private Integer repairRetries;
     }
 }

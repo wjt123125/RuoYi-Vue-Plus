@@ -9,7 +9,7 @@ import org.dromara.common.encrypt.annotation.EncryptField;
 import org.dromara.common.mybatis.core.domain.BaseEntity;
 
 /**
- * 数据总线连接管理对象 sys_databus_connection。
+ * 数据总线连接管理对象 databus_connection。
  *
  * <p>三层物料模型第二层（Connection 实例）的落库实体。按设计文档 §16 组织为
  * "通用元数据列 + 配置 JSON 列"形态：
@@ -29,8 +29,8 @@ import org.dromara.common.mybatis.core.domain.BaseEntity;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("sys_databus_connection")
-public class SysDatabusConnection extends BaseEntity {
+@TableName("databus_connection")
+public class DatabusConnection extends BaseEntity {
 
     /**
      * 主键 id（雪花 ID）

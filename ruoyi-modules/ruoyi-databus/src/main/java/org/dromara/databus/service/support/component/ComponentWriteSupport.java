@@ -76,9 +76,13 @@ public class ComponentWriteSupport {
      * @return 是否修改成功
      */
     public Boolean update(DatabusComponentBo bo) {
+        DatabusComponent existing = bo.getId() == null ? null : componentMapper.selectById(bo.getId());
+        if (existing != null) {
+            assertWritable(existing);
+        }
         validateComponentCodeUnique(bo);
         DatabusComponent update = MapstructUtils.convert(bo, DatabusComponent.class);
-        boolean scriptOwned = protectScriptContractColumns(bo.getId(), update);
+        boolean scriptOwned = protectScriptContractColumns(existing, update);
         // 启停拆到独立权限点（databus:component:toggle）：治理编辑不得顺手改 status，
         // 否则拆分形同虚设（MP updateById 默认 NOT_NULL 策略，置 null 即跳过该列）
         update.setStatus(null);
@@ -108,6 +112,7 @@ public class ComponentWriteSupport {
         if (existing == null) {
             throw new ServiceException("组件不存在：" + id);
         }
+        // 官方件允许启停（运维止血），编辑/删除仍在 assertWritable 里拒绝
         if (ComponentStatusEnum.DRAFT.getCode().equals(existing.getStatus())) {
             throw new ServiceException("草稿组件没有启停概念，请先采纳或删除");
         }
@@ -127,6 +132,7 @@ public class ComponentWriteSupport {
             return false;
         }
         List<DatabusComponent> rows = componentMapper.selectByIds(ids);
+        rows.forEach(this::assertWritable);
         // 引用分流（§十二-5）：被链路引用的转软退役（deprecated=1 不物理删——市场安装者共享同一份
         // 组件，存量链路按 code 引用须继续可运行）；未引用的真删 + 清理脚本宿主。
         // 必须真删：唯一键 uk_component_code 不含 del_flag，逻辑删留下的行会让该编码永久不可复用
@@ -168,11 +174,7 @@ public class ComponentWriteSupport {
      *
      * @return true 表示本行是库存脚本件、契约列已被保护（调用方据此同样跳过依赖行同步，§15.12.7-3）
      */
-    private boolean protectScriptContractColumns(Long id, DatabusComponent update) {
-        if (id == null) {
-            return false;
-        }
-        DatabusComponent existing = componentMapper.selectById(id);
+    private boolean protectScriptContractColumns(DatabusComponent existing, DatabusComponent update) {
         if (existing == null || StringUtils.isBlank(existing.getScriptBody())) {
             return false;
         }
@@ -181,6 +183,20 @@ public class ComponentWriteSupport {
         update.setParamSchema(null);
         update.setDataExample(null);
         return true;
+    }
+
+    /**
+     * 官方件（owner_type=SYSTEM）的源码正本在仓库资源里，随应用版本物化，接口侧一律只读：
+     * 改了也会在下次启动被装载器覆盖，直接拒绝。
+     * <p>
+     * 启停不走这里：{@link #updateStatus} 专门留给运维做紧急止血。
+     *
+     * @param existing 目标组件当前行
+     */
+    public void assertWritable(DatabusComponent existing) {
+        if (OwnerTypeEnum.SYSTEM.getCode().equals(existing.getOwnerType())) {
+            throw new ServiceException("系统组件随官方版本维护，不能修改或删除；如需定制请复制源码另建组件");
+        }
     }
 
     /**

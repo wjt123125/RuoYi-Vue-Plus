@@ -2,6 +2,7 @@ package org.dromara.databus.ai.llm;
 
 import cn.hutool.http.HttpRequest;
 import cn.hutool.http.HttpResponse;
+import cn.hutool.json.JSONObject;
 import org.dromara.common.core.exception.ServiceException;
 
 import java.net.SocketTimeoutException;
@@ -68,6 +69,20 @@ final class LlmHttpSupport {
             return DEFAULT_TIMEOUT_SECONDS;
         }
         return seconds;
+    }
+
+    /**
+     * 把连接上配置的额外请求字段透传进报文：已存在的键不覆盖，避免覆盖平台生成的核心字段。
+     */
+    static void mergeExtraBody(JSONObject body, LlmModelConfig cfg) {
+        if (cfg == null || cfg.extraBody() == null || cfg.extraBody().isEmpty()) {
+            return;
+        }
+        cfg.extraBody().forEach((key, value) -> {
+            if (key != null && !key.isBlank() && !body.containsKey(key)) {
+                body.set(key, value);
+            }
+        });
     }
 
     /**

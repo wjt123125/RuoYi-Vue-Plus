@@ -115,6 +115,10 @@ values
 -- 前置：llm 连接器包已安装并启用（databus_connector_def 里有 type=llm 的版本）。
 -- 凭据口径同上方连接种子：手写 INSERT 不经 @EncryptField，值为同一套 mybatis-encryptor
 --   参数生成的 AES 密文，可被正常解密；换密钥时在连接管理页重填，脚本不覆盖已改过的凭据。
+-- config 显式写入各参数的生效默认值（键名与 LlmConnector.describe() 的 configSchema 对齐），
+--   让连接管理页直接显示实际生效值，而不是空着靠运行期兜底；
+--   真正可选的开关（topK / stopSequences / extraBody / 思考模式参数名与可选值）保持不写，
+--   写入会把「未启用」变成有值的假启用。
 -- 幂等：先按主键或 connection_id 删旧种子再插入。
 -- ----------------------------
 delete from databus_connection
@@ -126,14 +130,14 @@ insert into databus_connection
    create_dept, create_by, create_time, del_flag, remark)
 values
   (1762000000000020011, 'llm-qwen-flash', 'qwen3.8-flash', 'llm',
-   '{"protocol":"openai","baseUrl":"https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1","model":"qwen3.8-flash"}',
+   '{"protocol":"openai","modelFamily":"generic","model":"qwen3.8-flash","baseUrl":"https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1","temperature":0.2,"topP":1.0,"maxTokens":1024,"presencePenalty":0,"frequencyPenalty":0,"contextWindow":128000,"timeoutSeconds":60,"supportsVision":false,"jsonCapability":"object"}',
    '{"apiKey":"sk-sp-H.DYERDI.9Yp5.MEQCIARoVM48k0oMmiQYkqRgQkjx0Lkpe1fhL7wQU4PgAiajAiAVyhSIweOv4KsMSkr8_16wDZKgTRsMBs6ubqdRvGjjQA"}',
    'Y',
    (select dept_id from sys_user where user_name = 'test'),
    (select user_id from sys_user where user_name = 'test'),
    sysdate(), '0', '示例：阿里云百炼 OpenAI 兼容接口；地址/密钥/模型名按实际环境在连接管理页修改'),
   (1762000000000020012, 'llm-deepseek', 'deepseek-flash', 'llm',
-   '{"protocol":"openai","baseUrl":"https://api.deepseek.com","model":"deepseek-flash"}',
+   '{"protocol":"openai","modelFamily":"generic","model":"deepseek-flash","baseUrl":"https://api.deepseek.com","temperature":0.2,"topP":1.0,"maxTokens":1024,"presencePenalty":0,"frequencyPenalty":0,"contextWindow":128000,"timeoutSeconds":60,"supportsVision":false,"jsonCapability":"object"}',
    '{"apiKey":"sk-5e113357998b4a0e826d153c2f2d0e51"}',
    'Y',
    (select dept_id from sys_user where user_name = 'test'),

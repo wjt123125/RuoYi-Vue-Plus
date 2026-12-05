@@ -27,6 +27,7 @@ import java.util.List;
  * @param valueWidget   KEY_VALUE_MAP 值控件
  * @param valueExprRole KEY_VALUE_MAP 值的表达式角色
  * @param connectorFamily CONNECTION_SELECT 字段声明的连接器能力族（非具体 type）；其他控件为 null
+ * @param ui            展示补充约定（自定义控件键/分组/栅格列数）；无约定时为 null
  * @author databus
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -44,7 +45,8 @@ public record PropSchema(String name,
                          WidgetKind keyWidget,
                          WidgetKind valueWidget,
                          ExprRole valueExprRole,
-                         String connectorFamily) {
+                         String connectorFamily,
+                         PropUi ui) {
 
     public PropSchema {
         options = options == null ? null : List.copyOf(options);
@@ -76,6 +78,7 @@ public record PropSchema(String name,
         private WidgetKind valueWidget;
         private ExprRole valueExprRole;
         private String connectorFamily;
+        private PropUi ui;
 
         private Builder(String name, WidgetKind widget) {
             this.name = name;
@@ -147,10 +150,15 @@ public record PropSchema(String name,
             return this;
         }
 
+        public Builder ui(PropUi ui) {
+            this.ui = ui;
+            return this;
+        }
+
         public PropSchema build() {
             return new PropSchema(name, label, description, widget, required, exprRole,
                 placeholder, order, options, showWhen, fields, keyWidget, valueWidget, valueExprRole,
-                connectorFamily);
+                connectorFamily, ui);
         }
     }
 }

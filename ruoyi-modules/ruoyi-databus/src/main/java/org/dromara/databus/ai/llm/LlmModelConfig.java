@@ -3,6 +3,11 @@ package org.dromara.databus.ai.llm;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.databus.connector.Connection;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -12,8 +17,8 @@ import java.util.Map;
  * （type=llm），AI 节点只引用 {@code connectionId}。调用前把连接配置转成不可变快照，
  * 本次调用全程只读：既避免调用过程中配置被改造成漂移，也便于审计记录当时用的是哪套配置。
  * <p>
- * {@link #version} 取连接配置内容哈希，供 {@link LlmClientFactory} 判断缓存是否过期：
- * 连接里换了地址、密钥或模型名，版本变化并自动重建客户端。
+ * {@link #version} 取连接配置内容哈希（含生成参数、超时与额外请求字段），
+ * 供 {@link LlmClientFactory} 判断缓存是否过期：任一配置项变化都会让版本变化并重建客户端。
  *
  * @author databus
  */
@@ -26,6 +31,15 @@ public record LlmModelConfig(
     String apiKey,
     String jsonCapability,
     Integer contextWindow,
+    Double temperature,
+    Double topP,
+    Integer topK,
+    Integer maxTokens,
+    Double presencePenalty,
+    Double frequencyPenalty,
+    List<String> stopSequences,
+    Integer timeoutSeconds,
+    Map<String, Object> extraBody,
     long version
 ) {
 
@@ -71,6 +85,15 @@ public record LlmModelConfig(
             stringValue(config.get("apiKey"), null),
             capability(config.get("jsonCapability")),
             contextWindow(config.get("contextWindow")),
+            rangeDouble(config.get("temperature"), 0, 2),
+            rangeDouble(config.get("topP"), 0, 1),
+            positiveInt(config.get("topK")),
+            positiveInt(config.get("maxTokens")),
+            rangeDouble(config.get("presencePenalty"), -2, 2),
+            rangeDouble(config.get("frequencyPenalty"), -2, 2),
+            stringList(config.get("stopSequences")),
+            positiveInt(config.get("timeoutSeconds")),
+            objectMap(config.get("extraBody")),
             config.hashCode()
         );
     }
@@ -97,6 +120,85 @@ public record LlmModelConfig(
         } catch (NumberFormatException e) {
             return DEFAULT_CONTEXT_WINDOW;
         }
+    }
+
+    /**
+     * 读取范围内的浮点值：缺省、非法或越界一律返回 null，由调用方按节点默认值兜底。
+     */
+    private static Double rangeDouble(Object value, double min, double max) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            double parsed = Double.parseDouble(String.valueOf(value).trim());
+            return parsed >= min && parsed <= max ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 读取正整数：缺省或非法返回 null。
+     */
+    private static Integer positiveInt(Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            int parsed = Integer.parseInt(String.valueOf(value).trim());
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 读取字符串列表（停止序列）：兼容数组与逗号/换行分隔的文本，空白项丢弃。
+     */
+    private static List<String> stringList(Object value) {
+        if (value == null) {
+            return null;
+        }
+        List<String> items = new ArrayList<>();
+        if (value instanceof Collection<?> collection) {
+            for (Object item : collection) {
+                addNonBlank(items, item);
+            }
+        } else if (value instanceof String text) {
+            for (String item : text.split("[,，\\n]")) {
+                addNonBlank(items, item);
+            }
+        } else {
+            addNonBlank(items, value);
+        }
+        return items.isEmpty() ? null : List.copyOf(items);
+    }
+
+    private static void addNonBlank(List<String> items, Object value) {
+        if (value == null) {
+            return;
+        }
+        String text = String.valueOf(value).trim();
+        if (!text.isEmpty()) {
+            items.add(text);
+        }
+    }
+
+    /**
+     * 读取键值对（额外请求字段）：只接受对象结构，键转字符串。
+     */
+    private static Map<String, Object> objectMap(Object value) {
+        if (!(value instanceof Map<?, ?> map) || map.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        map.forEach((key, val) -> {
+            String text = key == null ? "" : String.valueOf(key).trim();
+            if (!text.isEmpty()) {
+                result.put(text, val);
+            }
+        });
+        return result.isEmpty() ? null : Collections.unmodifiableMap(result);
     }
 
     /**

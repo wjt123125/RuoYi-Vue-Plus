@@ -84,6 +84,13 @@ public @interface DatabusProp {
     String connectorFamily() default "";
 
     /**
+     * 字段展示补充约定：自定义控件键、表单分组、分组内栅格列数。
+     * <p>
+     * 三项全空时不输出 ui 块；{@code widgetKey} 仅对 {@link WidgetKind#CUSTOM} 生效。
+     */
+    Ui ui() default @Ui;
+
+    /**
      * select/multiselect 候选项。
      */
     @Target({})
@@ -95,6 +102,23 @@ public @interface DatabusProp {
 
         /** 提交值。 */
         String value();
+    }
+
+    /**
+     * 字段展示补充约定（见 {@link #ui()}）。
+     */
+    @Target({})
+    @Retention(RetentionPolicy.RUNTIME)
+    @interface Ui {
+
+        /** 自定义控件注册键，仅 {@link WidgetKind#CUSTOM} 使用。 */
+        String widgetKey() default "";
+
+        /** 表单分组名；连续同组字段在前端收进一个分组块。 */
+        String group() default "";
+
+        /** 分组内栅格列数；0 表示由前端面板取默认列数（当前为 2 列）。 */
+        int columns() default 0;
     }
 
     /**

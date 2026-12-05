@@ -137,7 +137,7 @@ public class DatabusMetricServiceImpl implements IDatabusMetricService {
         }
         vo.setErrorRows(errorRows.size());
 
-        // AI 级：SQL 按 (model, chain) 聚合，再补每模型合计行（chain_code=''）
+        // AI 级：SQL 按 (model, chain_code) 聚合，只落事实行；模型级排行/概览由查询上卷
         metricAiHourlyMapper.delete(Wrappers.<DatabusMetricAiHourly>lambdaQuery()
             .eq(DatabusMetricAiHourly::getBucketHour, statHour));
         List<DatabusMetricAiHourly> aiRows = metricAiHourlyMapper.aggregateByHour(statHour, hourEnd);
@@ -145,8 +145,6 @@ public class DatabusMetricServiceImpl implements IDatabusMetricService {
             row.setId(IdUtil.getSnowflakeNextId());
             row.setBucketHour(statHour);
         }
-        List<DatabusMetricAiHourly> aiTotals = buildAiModelTotals(aiRows, statHour);
-        aiRows.addAll(aiTotals);
         if (!aiRows.isEmpty()) {
             metricAiHourlyMapper.insertBatch(aiRows, batchSize);
         }
@@ -154,52 +152,6 @@ public class DatabusMetricServiceImpl implements IDatabusMetricService {
 
         vo.setCostMillis(System.currentTimeMillis() - begin);
         return vo;
-    }
-
-    /**
-     * 把同一小时内的「模型 × 链路」行按模型回卷成合计行（chain_code=''）。
-     * 排行与概览只读合计行，避免每次查询再扫全表分组。
-     *
-     * @param chainRows 已带 id/bucketHour 的链路行
-     * @param statHour  目标小时桶
-     * @return 合计行（每模型一行）
-     */
-    private List<DatabusMetricAiHourly> buildAiModelTotals(List<DatabusMetricAiHourly> chainRows,
-                                                           LocalDateTime statHour) {
-        Map<String, DatabusMetricAiHourly> totals = new LinkedHashMap<>();
-        for (DatabusMetricAiHourly row : chainRows) {
-            DatabusMetricAiHourly total = totals.computeIfAbsent(row.getModel(), model -> {
-                DatabusMetricAiHourly item = new DatabusMetricAiHourly();
-                item.setId(IdUtil.getSnowflakeNextId());
-                item.setBucketHour(statHour);
-                item.setModel(model);
-                item.setChainCode("");
-                item.setCalls(0L);
-                item.setSuccessCount(0L);
-                item.setInvalidCount(0L);
-                item.setErrorCount(0L);
-                item.setPromptTokens(0L);
-                item.setCompletionTokens(0L);
-                item.setTotalTokens(0L);
-                item.setAvgLatencyMs(0L);
-                return item;
-            });
-            total.setCalls(total.getCalls() + nvl(row.getCalls()));
-            total.setSuccessCount(total.getSuccessCount() + nvl(row.getSuccessCount()));
-            total.setInvalidCount(total.getInvalidCount() + nvl(row.getInvalidCount()));
-            total.setErrorCount(total.getErrorCount() + nvl(row.getErrorCount()));
-            total.setPromptTokens(total.getPromptTokens() + nvl(row.getPromptTokens()));
-            total.setCompletionTokens(total.getCompletionTokens() + nvl(row.getCompletionTokens()));
-            total.setTotalTokens(total.getTotalTokens() + nvl(row.getTotalTokens()));
-            // 加权平均：sum(平均耗时 × 调用次数) 暂存后除以总次数
-            total.setAvgLatencyMs(total.getAvgLatencyMs() + nvl(row.getAvgLatencyMs()) * nvl(row.getCalls()));
-        }
-        for (DatabusMetricAiHourly total : totals.values()) {
-            if (total.getCalls() > 0) {
-                total.setAvgLatencyMs(total.getAvgLatencyMs() / total.getCalls());
-            }
-        }
-        return new ArrayList<>(totals.values());
     }
 
     private long nvl(Long value) {

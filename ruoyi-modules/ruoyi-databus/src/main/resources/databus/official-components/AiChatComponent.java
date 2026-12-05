@@ -176,9 +176,9 @@ public class AiChatComponent extends DatabusNodeComponent {
         }
 
         LlmHandle handle = llmClientFactory.getHandle(connectionId);
-        Double temperature = resolveTemperature(cfg);
-        Integer maxTokens = resolveMaxTokens(cfg);
-        Integer timeoutSeconds = resolveTimeout(cfg.getTimeoutSeconds());
+        Double temperature = resolveTemperature(cfg, handle.config());
+        Integer maxTokens = resolveMaxTokens(cfg, handle.config());
+        Integer timeoutSeconds = resolveTimeout(cfg.getTimeoutSeconds(), handle.config());
         int repairRetries = cfg.getRepairRetries() == null ? DEFAULT_REPAIR_RETRIES : cfg.getRepairRetries();
 
         RenderedPrompt rendered = promptRenderer.render(cfg.getSystemPrompt(), cfg.getUserPrompt(),
@@ -479,27 +479,37 @@ public class AiChatComponent extends DatabusNodeComponent {
     }
 
     /**
-     * 采样温度：节点配置优先，未配置时兜底 0.2。
+     * 采样温度：节点配置优先，其次连接上的默认值，都未配置时兜底 0.2。
      */
-    private Double resolveTemperature(Cfg cfg) {
-        return cfg.getTemperature() == null ? DEFAULT_TEMPERATURE : cfg.getTemperature();
+    private Double resolveTemperature(Cfg cfg, LlmModelConfig config) {
+        if (cfg.getTemperature() != null) {
+            return cfg.getTemperature();
+        }
+        return config.temperature() == null ? DEFAULT_TEMPERATURE : config.temperature();
     }
 
     /**
-     * 输出上限：节点配置优先，未配置时兜底 1024。
+     * 输出上限：节点配置优先，其次连接上的默认值，都未配置时兜底 1024。
      */
-    private Integer resolveMaxTokens(Cfg cfg) {
-        return cfg.getMaxTokens() == null ? DEFAULT_MAX_TOKENS : cfg.getMaxTokens();
+    private Integer resolveMaxTokens(Cfg cfg, LlmModelConfig config) {
+        if (cfg.getMaxTokens() != null) {
+            return cfg.getMaxTokens();
+        }
+        return config.maxTokens() == null ? DEFAULT_MAX_TOKENS : config.maxTokens();
     }
 
     /**
-     * 超时：未配置或 <=0 取默认 60 秒，>600 截到 600。
+     * 超时：节点配置优先，其次连接上的默认值；都未配置或 <=0 取 60 秒，>600 截到 600。
      */
-    private Integer resolveTimeout(Integer timeoutSeconds) {
-        if (timeoutSeconds == null || timeoutSeconds <= 0) {
+    private Integer resolveTimeout(Integer timeoutSeconds, LlmModelConfig config) {
+        Integer seconds = timeoutSeconds;
+        if (seconds == null || seconds <= 0) {
+            seconds = config.timeoutSeconds();
+        }
+        if (seconds == null || seconds <= 0) {
             return DEFAULT_TIMEOUT_SECONDS;
         }
-        return Math.min(timeoutSeconds, MAX_TIMEOUT_SECONDS);
+        return Math.min(seconds, MAX_TIMEOUT_SECONDS);
     }
 
     private static String joinErrors(List<String> errors) {
@@ -578,40 +588,47 @@ public class AiChatComponent extends DatabusNodeComponent {
          * 大模型连接 ID：从连接管理里选一条已启用的 type=llm 连接；
          * 协议、地址、密钥、模型名都在连接里，节点内不重复填写。
          */
-        @DatabusProp(label = "大模型连接", widget = WidgetKind.SELECT, required = true, order = 1,
+        @DatabusProp(label = "大模型连接", widget = WidgetKind.CONNECTION_SELECT, connectorFamily = "llm",
+            required = true, order = 1,
             description = "选择连接管理里已启用的大模型连接；节点内不填密钥、服务地址和模型名")
         private String connectionId;
 
         /**
          * 系统提示词，支持 {{ $.路径 }} 与 4 个内置变量。
          */
-        @DatabusProp(label = "System Prompt", widget = WidgetKind.TEXTAREA, order = 2,
+        @DatabusProp(label = "System Prompt", widget = WidgetKind.CUSTOM, order = 2,
+            ui = @DatabusProp.Ui(widgetKey = "promptEditor"),
+            placeholder = "你是内容分类助手，只输出 JSON。",
             description = "支持 {{ $.路径 }} 与 4 个内置变量")
         private String systemPrompt;
 
         /**
          * 用户提示词（必填），支持 {{ $.路径 }} 与 4 个内置变量。
          */
-        @DatabusProp(label = "User Prompt", widget = WidgetKind.TEXTAREA, required = true, order = 3,
+        @DatabusProp(label = "User Prompt", widget = WidgetKind.CUSTOM, required = true, order = 3,
+            ui = @DatabusProp.Ui(widgetKey = "promptEditor"),
+            placeholder = "标题：{{ $.request.title }}",
             description = "支持 {{ $.路径 }} 与 4 个内置变量")
         private String userPrompt;
 
         /**
-         * 采样温度；为空时兜底 0.2。
+         * 采样温度；为空时取连接上的默认值，连接也未配置则兜底 0.2。
          */
-        @DatabusProp(label = "温度", widget = WidgetKind.NUMBER, order = 4, placeholder = "0.2")
+        @DatabusProp(label = "温度", widget = WidgetKind.NUMBER, order = 4, placeholder = "0.2",
+            ui = @DatabusProp.Ui(group = "参数", columns = 2))
         private Double temperature;
 
         /**
-         * 单次输出上限（token）；为空时兜底 1024。
+         * 单次输出上限（token）；为空时取连接上的默认值，连接也未配置则兜底 1024。
          */
-        @DatabusProp(label = "最大 Token", widget = WidgetKind.NUMBER, order = 5, placeholder = "1024")
+        @DatabusProp(label = "最大 Token", widget = WidgetKind.NUMBER, order = 5, placeholder = "1024",
+            ui = @DatabusProp.Ui(group = "参数", columns = 2))
         private Integer maxTokens;
 
         /**
          * 输出格式：json=结构化输出 / text=纯文本，缺省 json。
          */
-        @DatabusProp(label = "输出格式", widget = WidgetKind.SELECT, order = 6,
+        @DatabusProp(label = "输出格式", widget = WidgetKind.SEGMENTED, order = 9,
             options = {
                 @DatabusProp.Option(label = "JSON", value = "json"),
                 @DatabusProp.Option(label = "纯文本", value = "text")
@@ -623,7 +640,8 @@ public class AiChatComponent extends DatabusNodeComponent {
          * 历史链路和 AI 生成的节点数据可能写成对象，由 {@link OutputSchemaTextDeserializer} 统一收敛。
          */
         @JsonDeserialize(using = OutputSchemaTextDeserializer.class)
-        @DatabusProp(label = "输出 Schema", widget = WidgetKind.JSON, order = 7,
+        @DatabusProp(label = "输出 Schema", widget = WidgetKind.CUSTOM, order = 10,
+            ui = @DatabusProp.Ui(widgetKey = "schemaBuilder"),
             description = "json 模式必填；根必须是 object，最多两层，每个 object 需声明 additionalProperties")
         private String outputSchema;
 
@@ -651,16 +669,18 @@ public class AiChatComponent extends DatabusNodeComponent {
         private String path;
 
         /**
-         * 读取超时（秒）；0 或空取默认 60 秒，上限 600。
+         * 读取超时（秒）；0 或空取连接默认值，连接也未配置则 60 秒，上限 600。
          */
-        @DatabusProp(label = "超时（秒）", widget = WidgetKind.NUMBER, order = 9,
-            description = "0 或空取默认 60 秒，上限 600")
+        @DatabusProp(label = "超时（秒）", widget = WidgetKind.NUMBER, order = 6,
+            ui = @DatabusProp.Ui(group = "参数", columns = 2),
+            description = "0 或空取连接默认值，连接也未配置则 60 秒，上限 600")
         private Integer timeoutSeconds;
 
         /**
          * 校验失败后的修复次数，0~2，缺省 1。
          */
-        @DatabusProp(label = "修复重试", widget = WidgetKind.NUMBER, order = 10,
+        @DatabusProp(label = "修复重试", widget = WidgetKind.NUMBER, order = 7,
+            ui = @DatabusProp.Ui(group = "参数", columns = 2),
             description = "校验失败后的修复次数，0~2，默认 1")
         private Integer repairRetries;
     }

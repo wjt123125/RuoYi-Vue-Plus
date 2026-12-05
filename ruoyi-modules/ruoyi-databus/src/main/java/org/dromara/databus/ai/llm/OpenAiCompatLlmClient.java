@@ -12,7 +12,8 @@ import org.dromara.databus.util.JsonCodec;
  * <p>
  * 请求 {@code {baseUrl}/chat/completions}，报文与主流兼容网关（OpenAI / 通义 / DeepSeek /
  * vLLM 等）一致：model + messages + stream=false，可选 temperature / max_tokens /
- * response_format。只发一次 HTTP，重试由 {@link LlmRetryExecutor} 负责。
+ * top_p / presence_penalty / frequency_penalty / stop / response_format，连接上的
+ * extraBody 透传到报文但不会覆盖上述字段。只发一次 HTTP，重试由 {@link LlmRetryExecutor} 负责。
  *
  * @author databus
  */
@@ -66,6 +67,18 @@ public class OpenAiCompatLlmClient implements LlmClient {
         if (req.getMaxTokens() != null) {
             body.set("max_tokens", req.getMaxTokens());
         }
+        if (cfg.topP() != null) {
+            body.set("top_p", cfg.topP());
+        }
+        if (cfg.presencePenalty() != null) {
+            body.set("presence_penalty", cfg.presencePenalty());
+        }
+        if (cfg.frequencyPenalty() != null) {
+            body.set("frequency_penalty", cfg.frequencyPenalty());
+        }
+        if (cfg.stopSequences() != null && !cfg.stopSequences().isEmpty()) {
+            body.set("stop", cfg.stopSequences());
+        }
         ResponseFormat format = req.getResponseFormat() == null ? ResponseFormat.TEXT : req.getResponseFormat();
         if (format == ResponseFormat.JSON_OBJECT) {
             body.set("response_format", new JSONObject().set("type", "json_object"));
@@ -77,6 +90,7 @@ public class OpenAiCompatLlmClient implements LlmClient {
                     .set("strict", true)
                     .set("schema", parseSchema(req.getJsonSchema()))));
         }
+        LlmHttpSupport.mergeExtraBody(body, cfg);
         return body.toString();
     }
 

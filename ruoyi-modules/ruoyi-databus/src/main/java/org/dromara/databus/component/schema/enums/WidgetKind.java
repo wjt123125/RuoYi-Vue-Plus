@@ -57,5 +57,20 @@ public enum WidgetKind {
     OBJECT,
 
     /** JSON 逃生舱：任意值/无法推断的类型。 */
-    JSON
+    JSON,
+
+    /**
+     * 分段选择：候选少且互斥，前端渲染为分段按钮组（DbSeg）而非下拉。
+     * <p>
+     * 取值与 SELECT 相同：仍取 {@code options} 候选的 value。
+     */
+    SEGMENTED,
+
+    /**
+     * 自定义控件：前端按 {@code PropUi.widgetKey} 从控件注册表取专用组件渲染。
+     * <p>
+     * 用于复合交互（Prompt 变量插入、Schema 字段表等）无法用单一基础控件表达的场景；
+     * 注册表未命中时降级为普通文本输入。
+     */
+    CUSTOM
 }

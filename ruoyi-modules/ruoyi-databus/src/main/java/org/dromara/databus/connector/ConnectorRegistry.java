@@ -75,6 +75,33 @@ public class ConnectorRegistry {
             log.info("升级 Connector type={} version={}：{} 替换 {}", type, version,
                     connector.getClass().getName(), existing.getClass().getName());
         }
+        validateSchema(type, version, connector);
+    }
+
+    /**
+     * 装载时校验 {@code describe()} 的分组声明（{@link ConnectorDescriptor#validate()}）。
+     *
+     * <p>只打 ERROR、不拦注册：分组错位是展示问题（多一个怪名字的 tab、某列宽了），
+     * 不该让一个功能正常的连接器装不上。连接器作者看启动日志就能定位。
+     */
+    private void validateSchema(String type, String version, Connector connector) {
+        String label = type + "@" + version;
+        List<String> problems;
+        try {
+            ConnectorDescriptor descriptor = connector.describe();
+            if (descriptor == null) {
+                log.error("连接器 {} 的 describe() 返回 null，配置表单无法渲染", label);
+                return;
+            }
+            problems = descriptor.validate();
+        } catch (RuntimeException e) {
+            log.error("连接器 {} 的 describe() 执行失败，配置表单可能无法渲染", label, e);
+            return;
+        }
+        if (!problems.isEmpty()) {
+            log.error("连接器 {} 的 configSchema 分组声明有 {} 处问题（仍会注册，但配置表单可能错位）：{}",
+                    label, problems.size(), problems);
+        }
     }
 
     /**

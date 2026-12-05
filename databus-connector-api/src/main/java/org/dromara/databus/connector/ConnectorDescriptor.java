@@ -50,8 +50,20 @@ public class ConnectorDescriptor {
     /** Connection 配置 schema：字段名 → 字段定义，驱动连接管理页表单动态渲染 */
     private Map<String, ConfigField> configSchema = new LinkedHashMap<>();
 
+    /** 字段未显式声明 group 时归入的分组键；前端的 DEFAULT_GROUP 与之一致 */
+    public static final String DEFAULT_GROUP = "default";
+
     /**
-     * 连接表单的分组元数据：列表顺序即 tab 顺序，主组恒第一个 tab。
+     * 连接表单的分组元数据：<b>一个组＝一个 tab，只有一层</b>。
+     *
+     * <p>布局词汇表已冻结，就这四个，不再扩张：
+     * <ul>
+     *   <li>{@code group}：tab 键，单层。<b>不设「tab 内二级分组」</b>——一层放不下时先拆 tab，
+     *       加嵌套要改全部连接器 + 前端分组算法，收益只是一条小标题；</li>
+     *   <li>{@code columns}：组内栅格总份数（1..12，缺省 2）；</li>
+     *   <li>{@code span}：字段占几份（1..所属组 columns）；</li>
+     *   <li>顺序：tab 顺序＝本列表声明序（primary 恒排第一），字段顺序＝configSchema 的插入序。</li>
+     * </ul>
      *
      * <p>留空表示连接器不分 tab，前端退化为「按字段 group 首次出现顺序」自动分组。
      * 平台侧（连接名称 / 连接器类型 / 启用 / 连接ID）与备注一律不进这份声明。
@@ -59,7 +71,77 @@ public class ConnectorDescriptor {
     private List<ConfigGroup> groups = new ArrayList<>();
 
     /**
-     * 表单分组定义（一个组＝一个 tab）。
+     * 校验分组声明与 {@link #configSchema} 是否自洽。
+     *
+     * <p>布局契约只有一层（见 {@link #groups}），前端遇到错配只能静默兜底（补一个用 key 当标题的
+     * tab、把越界 span 夹回区间）。本方法把这些兜底前的问题提前整理成可读清单，
+     * 供装载时打日志、单测断言——不抛异常，因为分组错位只是展示问题，不该让连接器装不上。
+     *
+     * <p>只校验连接配置（configSchema）；operation 的参数不进连接表单，不参与分组。
+     *
+     * @return 问题清单（中文，可直接进日志）；空列表表示自洽
+     */
+    public List<String> validate() {
+        List<String> problems = new ArrayList<>();
+        if (groups == null || groups.isEmpty()) {
+            // 允许不声明分组：前端按字段 group 首次出现顺序自动分 tab，此时没有契约可校验
+            return problems;
+        }
+        Map<String, ConfigGroup> declared = new LinkedHashMap<>();
+        for (ConfigGroup group : groups) {
+            if (group == null || group.getKey() == null || group.getKey().isBlank()) {
+                problems.add("groups 里有分组缺少 key");
+                continue;
+            }
+            if (declared.putIfAbsent(group.getKey(), group) != null) {
+                problems.add("分组 key 重复：" + group.getKey());
+                continue;
+            }
+            Integer columns = group.getColumns();
+            if (columns == null || columns < 1 || columns > 12) {
+                problems.add("分组 " + group.getKey() + " 的 columns 必须在 1..12，实际为 " + columns);
+            }
+        }
+        long primaries = groups.stream().filter(g -> g != null && g.isPrimary()).count();
+        if (primaries > 1) {
+            problems.add("primary 分组最多只能有一个，实际有 " + primaries + " 个");
+        }
+        Map<String, ConfigField> schema = configSchema == null ? Map.of() : configSchema;
+        Map<String, Integer> fieldCount = new LinkedHashMap<>();
+        for (Map.Entry<String, ConfigField> entry : schema.entrySet()) {
+            String name = entry.getKey();
+            ConfigField field = entry.getValue();
+            if (field == null) {
+                problems.add("字段 " + name + " 的定义为 null");
+                continue;
+            }
+            String group = field.getGroup() == null || field.getGroup().isBlank()
+                ? DEFAULT_GROUP : field.getGroup();
+            ConfigGroup declaredGroup = declared.get(group);
+            if (declaredGroup == null) {
+                problems.add("字段 " + name + " 的分组 \"" + group + "\" 未在 groups 中声明（前端会兜底成额外 tab）");
+                continue;
+            }
+            fieldCount.merge(group, 1, Integer::sum);
+            Integer columns = declaredGroup.getColumns();
+            if (columns != null && (field.getSpan() < 1 || field.getSpan() > columns)) {
+                problems.add("字段 " + name + " 的 span=" + field.getSpan()
+                    + " 超出分组 " + group + " 的 columns=" + columns);
+            }
+        }
+        for (String key : declared.keySet()) {
+            if (!fieldCount.containsKey(key)) {
+                problems.add("分组 " + key + " 没有任何字段（会渲染成空 tab）");
+            }
+        }
+        return problems;
+    }
+
+    /**
+     * 表单分组定义（一个组＝一个 tab，单层）。
+     *
+     * <p>组内不再分子组：字段靠 {@link #columns} + {@link ConfigField#getSpan()} 排成栅格，
+     * 用声明顺序表达主次。需要视觉分层时新增一个 tab，不要加嵌套。
      */
     @Data
     public static class ConfigGroup {
@@ -155,7 +237,10 @@ public class ConnectorDescriptor {
         /** 是否敏感字段（密码 / token / secretKey 等），前端据此渲染密码框、平台拆出加密落 credentials */
         private boolean sensitive;
 
-        /** 控件类型：TEXT / TEXTAREA / NUMBER / BOOLEAN / SELECT / PASSWORD / KEY_VALUE_MAP */
+        /**
+         * 控件类型（取值与前端 WidgetKind 对齐）：TEXT / TEXTAREA / NUMBER / BOOLEAN / SELECT /
+         * MULTISELECT / PASSWORD / CONNECTION_SELECT / KEY_VALUE_MAP / OBJECT_ROWS / OBJECT / JSON。
+         */
         private String widget;
 
         /** SELECT 候选项（widget=SELECT 时前端下拉选项） */
@@ -167,7 +252,12 @@ public class ConnectorDescriptor {
         /** 条件显示规则（满足才显示该字段） */
         private ShowWhen showWhen;
 
-        /** 分组键（对应 {@link ConnectorDescriptor#groups} 里的 key；留空归 default 组） */
+        /**
+         * 分组键（对应 {@link ConnectorDescriptor#groups} 里的 key；留空归 {@link ConnectorDescriptor#DEFAULT_GROUP}）。
+         *
+         * <p>只到 tab 这一层，没有父分组/子分组。声明了 groups 的连接器必须让每个字段都落到
+         * 某个已声明分组里，否则 {@link ConnectorDescriptor#validate()} 会报出来。
+         */
         private String group;
 
         /**
@@ -234,6 +324,15 @@ public class ConnectorDescriptor {
         public static ConfigField ofInt(String label, boolean required, Integer defaultValue) {
             ConfigField f = new ConfigField();
             f.setType("int");
+            f.setLabel(label);
+            f.setRequired(required);
+            f.setDefaultValue(defaultValue);
+            return f;
+        }
+
+        public static ConfigField ofDouble(String label, boolean required, Double defaultValue) {
+            ConfigField f = new ConfigField();
+            f.setType("double");
             f.setLabel(label);
             f.setRequired(required);
             f.setDefaultValue(defaultValue);

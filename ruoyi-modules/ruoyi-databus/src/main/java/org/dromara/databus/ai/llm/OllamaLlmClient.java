@@ -71,6 +71,21 @@ public class OllamaLlmClient implements LlmClient {
             // Ollama 的输出上限参数名为 num_predict
             options.set("num_predict", req.getMaxTokens());
         }
+        if (cfg.topP() != null) {
+            options.set("top_p", cfg.topP());
+        }
+        if (cfg.topK() != null) {
+            options.set("top_k", cfg.topK());
+        }
+        if (cfg.presencePenalty() != null) {
+            options.set("presence_penalty", cfg.presencePenalty());
+        }
+        if (cfg.frequencyPenalty() != null) {
+            options.set("frequency_penalty", cfg.frequencyPenalty());
+        }
+        if (cfg.stopSequences() != null && !cfg.stopSequences().isEmpty()) {
+            options.set("stop", cfg.stopSequences());
+        }
         if (!options.isEmpty()) {
             body.set("options", options);
         }
@@ -81,6 +96,7 @@ public class OllamaLlmClient implements LlmClient {
         } else if (format == ResponseFormat.JSON_SCHEMA) {
             body.set("format", parseSchema(req.getJsonSchema()));
         }
+        LlmHttpSupport.mergeExtraBody(body, cfg);
         return body.toString();
     }
 

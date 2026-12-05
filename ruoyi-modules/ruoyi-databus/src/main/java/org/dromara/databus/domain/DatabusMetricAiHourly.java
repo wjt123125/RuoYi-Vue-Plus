@@ -9,8 +9,8 @@ import org.dromara.common.mybatis.core.domain.BaseEntity;
 /**
  * 数据总线 AI 调用小时聚合表 databus_metric_ai_hourly。
  * <p>
- * 一行为「小时 × 模型 × 链路」；chain_code 为空串的行是该模型在该小时的合计，
- * 供模型排行与总额直接读取，免去每次再按链路回卷。模型取供应商模型名快照。
+ * 一行为「小时 × 模型 × 链路」；chain_code 为空串表示试运行等无链路调用。
+ * 模型级排行、趋势与概览由查询时按 model 上卷，不预存合计行。模型取供应商模型名快照。
  *
  * @author databus
  */
@@ -36,7 +36,7 @@ public class DatabusMetricAiHourly extends BaseEntity {
     private String model;
 
     /**
-     * 链路编码（空串＝该模型合计）
+     * 链路编码（空串＝试运行等无链路调用）
      */
     private String chainCode;
 

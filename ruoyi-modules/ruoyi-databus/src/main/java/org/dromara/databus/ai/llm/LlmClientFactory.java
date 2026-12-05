@@ -14,7 +14,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * LLM 客户端工厂：按连接 ID 返回「客户端 + 配置快照」。
  * <p>
  * 每次取用都按 connectionId 查一次连接（AI 节点按需调用，频率低，一次查询可接受），
- * 比对新旧 {@code version}（连接配置内容哈希）：连接里换了地址、密钥或模型名后自动重建客户端；
+ * 比对新旧 {@code version}（连接配置内容哈希）：连接里任一配置项（地址、密钥、模型名、生成参数、
+ * 超时等）变更后自动重建客户端；
  * 连接被停用或不存在时由连接服务直接拒绝。
  * 缓存为 ConcurrentHashMap，WHEN 并行下多线程同时重建只会多建一次，无状态错误。
  *

@@ -13,8 +13,9 @@ import java.util.List;
 /**
  * AI 调用指标小时聚合表 Mapper 接口。
  * <p>
- * 小时桶以 {@code databus_ai_call.create_time} 定界；聚合同时产出链路行与模型合计行
- * （chain_code=''），后者供模型排行与总额直接读取。
+ * 小时桶以 {@code databus_ai_call.create_time} 定界；表内只存「模型 × 链路」事实行
+ * （试运行无链路归入 chain_code=''），模型级排行/趋势/概览由查询时按 model 上卷，
+ * 不再预存合计行——避免与无链路行共用 chain_code='' 撞唯一键。
  *
  * @author databus
  */
@@ -22,7 +23,7 @@ public interface DatabusMetricAiHourlyMapper extends BaseMapperPlus<DatabusMetri
 
     /**
      * 按 (model, chain_code) 聚合某一小时桶内的 AI 调用指标。
-     * 返回行的 bucketHour / id / 合计行由 Service 补齐后再落库。
+     * 返回行的 bucketHour / id 由 Service 补齐后再落库；无链路（试运行）的 NULL 归入 ''。
      *
      * @param hourStart 小时桶起点（含）
      * @param hourEnd   小时桶终点（不含）
@@ -47,7 +48,7 @@ public interface DatabusMetricAiHourlyMapper extends BaseMapperPlus<DatabusMetri
                                                 @Param("hourEnd") LocalDateTime hourEnd);
 
     /**
-     * 窗口内各模型的调用量排行（只读模型合计行）。
+     * 窗口内各模型的调用量排行（按 model 跨链路上卷）。
      *
      * @param begin 窗口起点（含）
      * @param end   窗口终点（不含）
@@ -66,7 +67,7 @@ public interface DatabusMetricAiHourlyMapper extends BaseMapperPlus<DatabusMetri
                round(sum(avg_latency_ms * calls) / nullif(sum(calls), 0)) as avg_latency_ms,
                round(sum(success_count) * 100 / nullif(sum(calls), 0), 2) as success_rate
         from databus_metric_ai_hourly
-        where chain_code = '' and bucket_hour >= #{begin} and bucket_hour < #{end}
+        where bucket_hour >= #{begin} and bucket_hour < #{end}
         group by model
         order by calls desc
         limit #{limit}
@@ -94,7 +95,7 @@ public interface DatabusMetricAiHourlyMapper extends BaseMapperPlus<DatabusMetri
                round(sum(avg_latency_ms * calls) / nullif(sum(calls), 0)) as avg_latency_ms,
                round(sum(success_count) * 100 / nullif(sum(calls), 0), 2) as success_rate
         from databus_metric_ai_hourly
-        where chain_code = '' and bucket_hour >= #{begin} and bucket_hour < #{end}
+        where bucket_hour >= #{begin} and bucket_hour < #{end}
         group by bucket_hour
         order by bucket_hour asc
         """)
@@ -111,7 +112,7 @@ public interface DatabusMetricAiHourlyMapper extends BaseMapperPlus<DatabusMetri
     @Select("""
         select count(distinct model)
         from databus_metric_ai_hourly
-        where chain_code = '' and bucket_hour >= #{begin} and bucket_hour < #{end}
+        where bucket_hour >= #{begin} and bucket_hour < #{end}
         """)
     Long countDistinctModels(@Param("begin") LocalDateTime begin, @Param("end") LocalDateTime end);
 

@@ -6,7 +6,7 @@
 --   databus_ai_call           AI 调用审计：一次 API 尝试一行（重试每次单独一行），字段口径对齐 OTel GenAI。
 --                             只存供应商返回的 token；供应商未返回则相应 token 列留空且 usage_missing=1，
 --                             不估算、不编造。
---   databus_metric_ai_hourly  小时级聚合：小时 × 模型 × 链路（chain_code='' 表示该模型合计）。
+--   databus_metric_ai_hourly  小时级聚合：小时 × 模型 × 链路（chain_code='' 表示试运行等无链路调用）。
 --
 -- 大模型不再单独建表：「连接即模型」。协议、地址、密钥、供应商模型名都在
 --   databus_connection（connector_type=llm）的 config 里，AI 节点只存 connection_id。
@@ -54,15 +54,16 @@ create table databus_ai_call (
 
 -- ----------------------------
 -- AI 小时聚合表（小时 × 模型 × 链路）
--- chain_code 用空串而非 NULL 表示「该模型合计」：
---   MySQL 唯一键对 NULL 不做相等判定，NULL 会让同一小时同一模型反复插入而不冲突。
+-- chain_code 用空串而非 NULL 表示「试运行等无链路调用」：
+--   MySQL 唯一键对 NULL 不做相等判定，统一落空串才能保证同小时同模型只有一行。
+--   模型级排行/趋势由查询时按 model 上卷，不预存合计行。
 -- ----------------------------
 drop table if exists databus_metric_ai_hourly;
 create table databus_metric_ai_hourly (
     id                bigint(20)     not null                  comment '主键id',
     bucket_hour       datetime       not null                  comment '小时桶（整点，如 2026-12-03 10:00:00）',
     model             varchar(128)   not null                  comment '供应商模型名',
-    chain_code        varchar(100)   not null default ''       comment '链路编码（空串＝该模型合计，按链路拆时填具体编码）',
+    chain_code        varchar(100)   not null default ''       comment '链路编码（空串＝试运行等无链路调用）',
     calls             bigint(20)     default 0                 comment '调用次数（API 尝试次数）',
     success_count     bigint(20)     default 0                 comment '成功次数',
     invalid_count     bigint(20)     default 0                 comment '输出不合 Schema 次数',

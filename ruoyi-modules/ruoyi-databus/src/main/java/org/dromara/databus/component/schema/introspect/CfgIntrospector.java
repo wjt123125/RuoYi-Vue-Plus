@@ -6,6 +6,7 @@ import org.dromara.databus.component.schema.enums.ExprRole;
 import org.dromara.databus.component.schema.enums.WidgetKind;
 import org.dromara.databus.component.schema.model.OptionVo;
 import org.dromara.databus.component.schema.model.PropSchema;
+import org.dromara.databus.component.schema.model.PropUi;
 import org.dromara.databus.component.schema.model.ShowWhenVo;
 
 import java.lang.reflect.Field;
@@ -115,6 +116,7 @@ public final class CfgIntrospector {
             .valueWidget(shape.valueWidget())
             .valueExprRole(ann == null ? null : ann.valueExprRole())
             .connectorFamily(connectorFamily(ann, widget))
+            .ui(uiOf(ann))
             .build();
     }
 
@@ -127,6 +129,18 @@ public final class CfgIntrospector {
             return null;
         }
         return emptyToNull(ann.connectorFamily());
+    }
+
+    /**
+     * 字段展示补充约定：三项全空时返回 null（NON_NULL 不写进 param_schema）。
+     */
+    private static PropUi uiOf(DatabusProp ann) {
+        if (ann == null) {
+            return null;
+        }
+        DatabusProp.Ui ui = ann.ui();
+        PropUi result = new PropUi(ui.widgetKey(), ui.group(), ui.columns());
+        return result.isEmpty() ? null : result;
     }
 
     // ---------------------------------------------------------------------

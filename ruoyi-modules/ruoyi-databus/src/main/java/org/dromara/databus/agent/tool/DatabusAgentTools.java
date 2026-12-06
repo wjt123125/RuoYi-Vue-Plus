@@ -15,6 +15,7 @@ import org.dromara.databus.component.schema.model.ComponentSchemaBody;
 import org.dromara.databus.component.schema.registry.ComponentSchemaRegistry;
 import org.dromara.databus.domain.bo.DatabusComponentBo;
 import org.dromara.databus.domain.vo.DatabusComponentVo;
+import org.dromara.databus.enums.OwnerTypeEnum;
 import org.dromara.databus.service.IDatabusComponentService;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -602,7 +603,14 @@ public class DatabusAgentTools {
             payload.put("outputSchema", cmp.getOutputSchema());
         }
         if (parts.contains(FIELD_SCRIPT)) {
-            payload.put("scriptBody", cmp.getScriptBody());
+            if (OwnerTypeEnum.SYSTEM.getCode().equals(cmp.getOwnerType())) {
+                // 官方件源码随平台 SQL 迁移维护，动辄几十 KB，不能塞进模型上下文；
+                // 只需让模型知道「源码存在但被治理侧保留」，契约信息仍由 paramSchema/dataExample 提供
+                payload.put("scriptBodyOmitted", true);
+                payload.put("scriptBodyOmittedReason", "系统组件源码不通过本工具下发，请读 paramSchema/dataExample 了解用法");
+            } else {
+                payload.put("scriptBody", cmp.getScriptBody());
+            }
         }
         return payload;
     }

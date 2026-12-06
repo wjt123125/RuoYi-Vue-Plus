@@ -45,7 +45,7 @@ public class ComponentScriptSupport {
 
     private final ScriptComponentRegistrar scriptRegistrar;
 
-    private final ComponentConnectorDepSupport depSupport;
+    private final ScriptContractWriter contractWriter;
 
     private final ComponentWriteSupport writeSupport;
 
@@ -176,7 +176,7 @@ public class ComponentScriptSupport {
 
     /**
      * 更新主表工件三列 + 反射物化的契约缓存列；同步内存 row 供注册器读 code/version。
-     * data_example 仅在非空时更新（无法以 null 清空，作者改示例须给新值）。
+     * 契约列与依赖行统一委托 {@link ScriptContractWriter}，与启动补课/热重载同一份口径。
      */
     private void updateScriptColumns(DatabusComponent row, String lang, String body, int nextVersion,
                                      ScriptArtifact artifact) {
@@ -185,16 +185,10 @@ public class ComponentScriptSupport {
         update.setScriptLang(lang);
         update.setScriptBody(body);
         update.setVersion(nextVersion);
-        update.setNodeType(artifact.nodeType().name());
-        update.setEditor(EditorKind.FORM.jsonValue());
-        update.setParamSchema(artifact.paramSchemaJson());
-        if (artifact.dataExample() != null) {
-            update.setDataExample(artifact.dataExample());
-        }
-        componentMapper.updateById(update);
-        // 写入点 1（material-market §15.12.7）：一处覆盖脚本保存与脚本回滚两个动作（都调本方法）。
+        // 写入点 1（material-market §15.12.7）：一处覆盖脚本保存与脚本回滚两个动作（都调本方法）；
         // artifact.fields() 已是 List<PropSchema>，直接取用，不必回解析刚写进去的 param_schema JSON
-        depSupport.writeConnectorDeps(row.getComponentCode(), artifact.fields());
+        contractWriter.apply(update, row.getComponentCode(), artifact);
+        componentMapper.updateById(update);
 
         row.setScriptLang(lang);
         row.setScriptBody(body);

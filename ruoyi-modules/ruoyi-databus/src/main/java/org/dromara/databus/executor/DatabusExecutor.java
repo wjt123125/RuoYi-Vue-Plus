@@ -21,6 +21,7 @@ import org.dromara.databus.el.bean.ELProperties;
 import org.dromara.databus.enums.LogLevelEnum;
 import org.dromara.databus.enums.TriggerSourceEnum;
 import org.dromara.databus.executor.trace.ExecutionTrace;
+import org.dromara.databus.file.FileBindingService;
 import org.dromara.databus.mapper.DatabusChainMapper;
 import org.dromara.databus.service.IDatabusConnectionService;
 import org.springframework.stereotype.Component;
@@ -67,6 +68,8 @@ public class DatabusExecutor {
 
     private final DatabusChainMapper chainMapper;
 
+    private final FileBindingService fileBindingService;
+
     /**
      * 同步执行链路（触发来源默认 MANUAL：页面手动执行/重跑）。
      *
@@ -112,6 +115,9 @@ public class DatabusExecutor {
         // 按链路 log_level 决定档位，OFF 不挂；链路查不到也挂 BASIC 牌留失败总账；
         // 试运行路径（executeByEl）不挂牌。下游钩子只认牌，不依赖链名约定。
         attachExecutionTrace(chain, chainId, context, startTime, triggerSource);
+        // 文件入参绑定：描述符校验 + 写执行引用；无追踪牌（log_level=OFF）时只校验不登记
+        Long recordId = context.getExecutionTrace() == null ? null : context.getExecutionTrace().getRecordId();
+        fileBindingService.bind(requestData, recordId);
 
         try {
             LiteflowResponse response = flowExecutor.execute2Resp(chainId, requestData, context);
@@ -183,6 +189,8 @@ public class DatabusExecutor {
 
         DatabusContext context = DatabusContext.fromObject(requestData);
         injectConnections(context);
+        // 试运行不落执行记录：只校验文件描述符归属与可用性，文件保留临时 TTL
+        fileBindingService.bind(requestData, null);
 
         try {
             // 每次试运行使用独立 chainId，避免 FlowBus 中同名 chain 被反复重编译；

@@ -10,8 +10,10 @@ import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
 import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
+import org.dromara.common.core.utils.SpringUtils;
 import org.dromara.databus.connector.Connection;
 import org.dromara.databus.executor.trace.ExecutionTrace;
+import org.dromara.databus.file.FileOutputService;
 import org.dromara.databus.util.JsonCodec;
 import org.dromara.databus.util.PathResolver;
 
@@ -253,16 +255,37 @@ public class DatabusContext {
      * @param value 要写入的值
      */
     public void write(String path, Object value) {
+        String resolvedPath = substituteLoopVars(path);
+        // 旧版内联文件（fileName + base64 fileContent）在写入边界转描述符，字节落到文件台账，
+        // 避免执行记录/上下文快照出现大段 base64；转换失败时保留原值，不阻断执行
+        Object stored = captureFileOutputs(value, resolvedPath);
         withWriteLock(() -> {
-            String resolvedPath = substituteLoopVars(path);
             try {
-                document.set(resolvedPath, value);
+                document.set(resolvedPath, stored);
             } catch (Exception e) {
                 // createPath 契约：调用方必须已持有写锁（此处已持有，禁止移到锁外）
                 createPath(resolvedPath);
-                document.set(resolvedPath, value);
+                document.set(resolvedPath, stored);
             }
         });
+    }
+
+    /**
+     * 把待写入值里的内联文件对象转成文件描述符。
+     *
+     * @param value 待写入值
+     * @param path  已展开的上下文路径
+     * @return 转换后的值；无文件或登记失败时原样返回
+     */
+    private Object captureFileOutputs(Object value, String path) {
+        try {
+            ExecutionTrace trace = this.executionTrace;
+            Long recordId = trace == null ? null : trace.getRecordId();
+            return SpringUtils.getBean(FileOutputService.class).capture(value, recordId, path);
+        } catch (Exception e) {
+            log.warn("文件产物登记失败，保留内联内容：path={}, err={}", path, e.getMessage());
+            return value;
+        }
     }
 
     /**

@@ -8,6 +8,7 @@ import org.dromara.common.core.exception.ServiceException;
 import org.dromara.databus.el.bean.ChainInputParam;
 import org.dromara.databus.util.JsonCodec;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -67,6 +68,9 @@ public final class InputParamValidator {
                 throw new ServiceException("缺少必填入参：" + param.getPath(), e);
             }
             if (value == null || value instanceof CharSequence cs && cs.isEmpty()) {
+                throw new ServiceException("必填入参不能为空：" + param.getPath());
+            }
+            if (value instanceof Collection<?> collection && collection.isEmpty()) {
                 throw new ServiceException("必填入参不能为空：" + param.getPath());
             }
         }

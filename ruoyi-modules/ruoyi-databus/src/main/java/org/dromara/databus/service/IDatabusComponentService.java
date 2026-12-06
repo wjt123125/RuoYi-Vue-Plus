@@ -43,8 +43,10 @@ public interface IDatabusComponentService {
     PageResult<DatabusComponentVo> queryPageList(DatabusComponentBo bo, PageQuery pageQuery);
 
     /**
-     * 查询编辑器物料合流选项（/options）：内置注解件（source=SYSTEM，按 sort）+
-     * databus_component 启用行（source=CUSTOM，按 id），code 冲突内置优先、DB 行丢弃并 warn。
+     * 查询编辑器物料合流选项（/options）：内置注解件（source=SYSTEM）+ databus_component 启用行。
+     * DB 行有 script_body → 库存脚本件（source=CUSTOM，DB 为正本）；
+     * DB 行无 script_body 且同码内置存在 → 治理覆盖层（source=OVERLAY，治理取 DB、契约取注解）；
+     * 无 DB 行 → 内置注解件（source=SYSTEM）。
      *
      * @return 带 schemaVersion 的合流响应
      */
@@ -132,6 +134,16 @@ public interface IDatabusComponentService {
      * @return 健康列表
      */
     List<ScriptRuntimeVo> queryRuntimeHealth();
+
+    /**
+     * 重载脚本组件：把库里的源码重新编译、物化契约缓存列并热替换 FlowBus 节点，不重启应用。
+     * <p>与启动补课共用 {@code ScriptComponentReloader} 的同一条流水线；
+     * 官方件走 SQL 迁移改完 {@code script_body} 后按 code 触发单件重载。
+     *
+     * @param code 组件编码；留空表示重载全部启用中的脚本件
+     * @return 逐件运行时健康结果（失败件也在列表里，healthy=false）
+     */
+    List<ScriptRuntimeVo> reloadScripts(String code);
 
     /**
      * 落脚本草稿：编译通过才建草稿行（status=DRAFT），但不注册 FlowBus、不进物料面板。

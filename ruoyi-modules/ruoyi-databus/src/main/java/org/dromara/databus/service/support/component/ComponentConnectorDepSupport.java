@@ -1,5 +1,6 @@
 package org.dromara.databus.service.support.component;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.utils.StringUtils;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 组件 param_schema → 连接器依赖行（{@code databus_component_connector_dep}）的派生写入。
@@ -95,6 +97,34 @@ public class ComponentConnectorDepSupport {
     /** 按组件编码清依赖行（组件硬删时调用）。 */
     public void deleteByCodes(List<String> codes) {
         connectorDepMapper.deleteByCodes(codes);
+    }
+
+    /**
+     * 启动/热重载路径的差量写：先比对库里现有依赖族，集合没变就不动库。
+     * <p>
+     * 启动补课与重载接口每次都会走一遍，若沿用全量「先删后插」，每次启动都会写一次库；
+     * 这里只比较去重后的族集合（顺序无关），有差异才委托 {@link #writeConnectorDeps} 重写。
+     * 调用方负责事务边界。
+     *
+     * @return true 表示本次重写了依赖行
+     */
+    public boolean writeConnectorDepsIfChanged(String componentCode, List<PropSchema> fields) {
+        if (StringUtils.isBlank(componentCode)) {
+            return false;
+        }
+        Set<String> expected = collectConnectorFamilies(fields);
+        Set<String> current = connectorDepMapper.selectList(Wrappers.<DatabusComponentConnectorDep>lambdaQuery()
+                .select(DatabusComponentConnectorDep::getConnectorFamily)
+                .eq(DatabusComponentConnectorDep::getComponentCode, componentCode))
+            .stream()
+            .map(DatabusComponentConnectorDep::getConnectorFamily)
+            .filter(StringUtils::isNotBlank)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (expected.equals(current)) {
+            return false;
+        }
+        writeConnectorDeps(componentCode, fields);
+        return true;
     }
 
     /**

@@ -66,7 +66,7 @@ public class ScriptComponentRegistrar {
      * 这是「能保存的就能跑」的后半段：数据库不留编不过的版本，FlowBus 也不
      * 停在半成品状态，现网永远跑最近一次注册成功的版本。
      */
-    public void register(DatabusComponent row, ScriptArtifact artifact) {
+    public ScriptRuntimeVo register(DatabusComponent row, ScriptArtifact artifact) {
         String code = row.getComponentCode();
         Class<?> primaryClass = artifact.primaryClass();
         NodeComponent instance = instantiate(artifact);
@@ -96,6 +96,7 @@ public class ScriptComponentRegistrar {
         health.put(row.getId(), vo);
         log.info("[databus-script] 脚本组件已注册 code={}, version={}, class={}",
             code, row.getVersion(), primaryClass.getName());
+        return vo;
     }
 
     /**
@@ -132,7 +133,7 @@ public class ScriptComponentRegistrar {
      * 只把病志写进台账（不健康 + 失败原因 + 时间）。台账接口上看得见，
      * 其余组件照常上工——一个坏脚本不拖死整个应用。
      */
-    public void markFailed(Long componentId, String code, Integer version, String error) {
+    public ScriptRuntimeVo markFailed(Long componentId, String code, Integer version, String error) {
         ScriptRuntimeVo vo = new ScriptRuntimeVo();
         vo.setComponentId(componentId);
         vo.setComponentCode(code);
@@ -141,6 +142,7 @@ public class ScriptComponentRegistrar {
         vo.setError(error);
         vo.setFailedAt(LocalDateTime.now());
         health.put(componentId, vo);
+        return vo;
     }
 
     /**

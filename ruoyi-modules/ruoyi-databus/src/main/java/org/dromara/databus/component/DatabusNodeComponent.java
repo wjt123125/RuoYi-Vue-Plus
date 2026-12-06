@@ -4,7 +4,9 @@ import com.jayway.jsonpath.TypeRef;
 import com.yomahub.liteflow.core.NodeComponent;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
+import org.dromara.common.core.utils.SpringUtils;
 import org.dromara.databus.context.DatabusContext;
+import org.dromara.databus.file.DatabusFileResolver;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -73,13 +75,16 @@ public abstract class DatabusNodeComponent extends NodeComponent {
 
     /**
      * 解析参数：含 {@code {{ }}} 的字段求值（整字段保留原类型 / 嵌入拼接），
-     * 不含的原样返回。
+     * 不含的原样返回；求值结果中若有文件描述符 {@code {"$file":"<id>"}}，
+     * 在组件边界物化为旧版内联文件对象（fileName + base64 fileContent），
+     * 让存量脚本（fileUpload / aiChat 等）无需感知文件台账即可消费上传文件。
      *
      * @param input 参数原始值
-     * @return 解析后的值
+     * @return 解析并物化后的值
      */
     protected Object resolveParam(Object input) {
-        return getDatabusContext().resolve(input);
+        Object resolved = getDatabusContext().resolve(input);
+        return SpringUtils.getBean(DatabusFileResolver.class).materialize(resolved);
     }
 
     /**

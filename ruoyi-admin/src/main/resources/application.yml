@@ -332,6 +332,25 @@ databus:
       batch-size: 500
       # 单次任务最多批数（默认上限 5 万条总账），仍有剩余截断留到下一轮
       max-rounds: 100
+  # 链路运行文件（试运行 / 手动执行 / AI 试跑 / 对外接口的文件输入与产物）：
+  # 上下文只传 {"$file":"<fileId>"} 描述符，字节存私有对象存储，上传入口 POST /databus/file/upload。
+  file:
+    # 单文件大小上限（MB），框架 multipart 上限需保持高于此值
+    max-size-mb: 50
+    # 单次执行允许引用的文件数上限
+    max-files-per-run: 20
+    # 上传后未绑定执行的保留小时数，超时由清理任务回收
+    unbound-ttl-hours: 24
+    # 绑定执行后的保留天数（输入与产物同口径）
+    retention-days: 30
+    # 用户撤回后物理回收的保留天数
+    deleted-retain-days: 7
+    # 清理任务开关（false 只停定时任务，手动端点仍可用）
+    cleanup-enabled: true
+    # Spring cron：默认每天凌晨 03:45，排在执行记录清理（03:00）之后，残留引用可同轮回收
+    cleanup-cron: "0 45 3 * * ?"
+    # 单批处理条数
+    cleanup-batch-size: 200
   # 监控指标聚合：每小时把上一完整小时的执行记录预聚合进三张宽表，大盘只读宽表不回扫原始记录。
   # 手动触发 POST /databus/monitor/aggregate（可传 hour 补算历史小时）。
   monitor:

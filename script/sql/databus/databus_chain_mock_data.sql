@@ -25,7 +25,7 @@ where id in
   1762000000000100030, 1762000000000100031, 1762000000000100032, 1762000000000100033,
   1762000000000100034, 1762000000000100035, 1762000000000100036, 1762000000000100037,
   1762000000000100038,
-  1762000000000100901, 1762000000000100902 )
+  1762000000000100901, 1762000000000100902, 1762000000000100903 )
    or chain_code in
 ( 'script-if-booleanScript', 'http-anonymous-chain', 'bpm-flow', 'bpm-bo-update', 'bpm-bo-delete',
   'bpm-rds-methods', 'bpm-idcard-to-userid', 'bpm-idcard-all-miss', 'local-flag', 'serial-all',
@@ -34,7 +34,8 @@ where id in
   'catch-empty', 'and-logic', 'or-logic', 'not-logic', 'chain-ref',
   'nested-complex', 'nested-catch-in-then', 'subChain_demo', 'catch-type-route', 'alert-test-send-mail',
   'alert-test-random-fail', 'review-sub-demo', 'review-main-demo', 'jdbc-query-rows', 'jdbc-query-modes',
-  'jdbc-type-matrix', 'jdbc-execute-keys', 'jdbc-batch-write', 'jdbc-full-loop', 'round_limit_zz' );
+  'jdbc-type-matrix', 'jdbc-execute-keys', 'jdbc-batch-write', 'jdbc-full-loop', 'round_limit_zz',
+  'file-input-demo' );
 
 insert into databus_chain
   (id, chain_code, chain_name, version, status, el_expression, canvas_data, cmp_property, log_level, input_params, create_time, remark, is_template, template_desc, template_sort, owner_type, create_dept, create_by)
@@ -278,3 +279,9 @@ insert into databus_chain
   (id, chain_code, chain_name, version, status, el_expression, canvas_data, cmp_property, log_level, create_time, remark, owner_type, create_dept, create_by)
 values
   (1762000000000100038, 'round_limit_zz', '轮数测试链', 1, 'DRAFT', null, null, '{"type":"THEN","children":[{"id":"setValue","type":"NodeComponent","properties":{"tag":"setValue1","data":"{\\"path\\":\\"$.roundLimit.zz\\",\\"value\\":\\"init\\"}"}}]}', 'BASIC', sysdate(), 'AI 自纠轮数上限（databus.agent.max-rounds）实测专用：单 setValue 占位节点保证 EL 校验能过。实测时连续改名三次，第三次应返回「本次对话已用完 N 轮纠错，请先确认现有结果或新开会话」，且本链与快照均无第三次结果。', 'USER', @db_seed_test_did, @db_seed_test_uid);
+
+-- 文件入参自测：声明单文件/多文件两个入参，用 fileInfo 组件把文件名、大小、类型等写到 $.result
+insert into databus_chain
+  (id, chain_code, chain_name, version, status, el_expression, canvas_data, cmp_property, log_level, input_params, create_time, remark, owner_type, create_dept, create_by)
+values
+  (1762000000000100903, 'file-input-demo', '文件入参演示', 1, 'DRAFT', null, null, '{"type":"THEN","children":[{"id":"fileInfo","type":"NodeComponent","properties":{"tag":"fileInfo1","data":"{\\"sourcePath\\":\\"{{ $.request.file }}\\",\\"outPath\\":\\"$.result.file\\"}"}},{"id":"fileInfo","type":"NodeComponent","properties":{"tag":"fileInfo2","data":"{\\"sourcePath\\":\\"{{ $.request.files }}\\",\\"outPath\\":\\"$.result.files\\"}"}}]}', 'BASIC', '[{"path":"$.request.file","type":"file","required":true},{"path":"$.request.files","type":"files","required":true}]', sysdate(), '文件入参自测：上传单个文件与多个文件，执行后在 $.result.file / $.result.files 查看文件名、大小、类型与是否拿到内容', 'USER', @db_seed_test_did, @db_seed_test_uid);

@@ -12,7 +12,9 @@
 --   ③ 工件：script_lang/script_body/version —— 第二步脚本宿主启用，第一步置灰预留。
 --
 -- component_code 唯一键：自定义物料编码，链路 cmp_property 节点 "id" 引用此值；
---   与内置注解件同码时 /options 内置优先、DB 行丢弃（台账露出「编码冲突」）。
+--   /options 合流口径：DB 行有 script_body → 库存脚本件（CUSTOM，DB 为正本）；
+--   DB 行无 script_body 且同码内置存在 → 治理覆盖层（OVERLAY，治理取 DB、契约取注解）；
+--   无 DB 行 → 内置注解件（SYSTEM）。
 -- status（DRAFT 草稿 / ENABLED 启用 / DISABLED 停用）与 databus_chain 的 status
 --   （DRAFT / ENABLED / DISABLED）词表相同、语义不同（链路草稿＝不可跑，组件草稿＝未采纳）；
 --   deprecated（0正常 1废弃）与 status 停用不同：停用＝不进物料面板，
@@ -42,7 +44,7 @@ create table databus_component (
     output_schema     text            default null              comment '输出 Schema（连线校验预留）【契约缓存】',
     script_lang       varchar(16)     default null              comment '脚本语言（java/groovy 等，第二步脚本宿主启用）【工件】',
     script_body       longtext        default null              comment '脚本正文（第二步脚本原子，javax-pro 完整 Java 类源码）【工件】',
-    version           int(11)         default 1                 comment '脚本版本（热更自增；版本历史表第二步另设计）【工件】',
+    version           int(11)         default 1                 comment '脚本版本（热更自增；历史行见 databus_component_version）【工件】',
     status            varchar(16)     default 'ENABLED'         comment '启停状态（DRAFT 草稿 / ENABLED 启用 / DISABLED 停用；停用不进物料面板）【治理】',
     deprecated        char(1)         default '0'               comment '废弃标记（0正常 1废弃；废弃件老链路可见、面板置灰）【治理】',
     deprecate_note    varchar(200)    default null              comment '废弃提示文案（引导替代组件）【治理】',
@@ -61,6 +63,14 @@ create table databus_component (
     key idx_group_name (group_name),
     key idx_component_directory (directory_id)
 ) engine=innodb comment='数据总线组件元信息表（原子物料的家：契约缓存+治理真身+脚本工件）';
+
+-- ----------------------------
+-- 官方件入库（2026-12-06）：
+--   owner_type=SYSTEM 的官方脚本件（如 aiChat）源码正本也落本表 script_body，
+--   由 script/sql/databus/databus_component_ai_chat.sql 幂等写入；启动补课与
+--   POST /databus/component/script/reload 编译后回填契约缓存列，不再从
+--   classpath resources/databus/official-components 装载。
+-- ----------------------------
 
 -- ----------------------------
 -- 菜单与权限：正本已收敛至 script/sql/databus_menu.sql

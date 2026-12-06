@@ -228,4 +228,18 @@ public class DatabusComponentController extends BaseController {
         return R.ok(componentService.queryRuntimeHealth());
     }
 
+    /**
+     * 重载脚本组件：把库里的源码重新编译、物化契约缓存列并热替换 FlowBus 节点，不重启应用。
+     * <p>官方件走 SQL 迁移改完 {@code script_body} 后，按 code 触发单件重载即可上线；
+     * code 留空表示重载全部启用中的脚本件。返回逐件运行时健康结果，失败件 healthy=false。
+     */
+    @SaCheckPermission("databus:component:script:edit")
+    @Log(title = "数据总线组件脚本重载", businessType = BusinessType.UPDATE)
+    @RepeatSubmit
+    @PostMapping("/script/reload")
+    public R<List<ScriptRuntimeVo>> reloadScript(
+            @RequestParam(value = "code", required = false) String code) {
+        return R.ok(componentService.reloadScripts(code));
+    }
+
 }

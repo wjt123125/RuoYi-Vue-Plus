@@ -15,12 +15,13 @@ import org.dromara.databus.domain.vo.DatabusComponentVo;
 import org.dromara.databus.domain.vo.ScriptDraftResultVo;
 import org.dromara.databus.domain.vo.ScriptRuntimeVo;
 import org.dromara.databus.domain.vo.ScriptSaveResultVo;
+import org.dromara.databus.script.host.ScriptComponentReloader;
 import org.dromara.databus.service.IDatabusComponentService;
-import org.dromara.databus.service.support.component.ComponentConnectorDepSupport;
 import org.dromara.databus.service.support.component.ComponentDraftSupport;
 import org.dromara.databus.service.support.component.ComponentQuerySupport;
 import org.dromara.databus.service.support.component.ComponentScriptSupport;
 import org.dromara.databus.service.support.component.ComponentWriteSupport;
+import org.dromara.databus.service.support.component.ScriptContractWriter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,7 +33,7 @@ import java.util.List;
  * <p>
  * 本类只保留接口入口与事务边界：读查询委托 {@link ComponentQuerySupport}，定义写入委托
  * {@link ComponentWriteSupport}，脚本宿主委托 {@link ComponentScriptSupport}，脚本草稿与画布预览委托
- * {@link ComponentDraftSupport}；连接器依赖行的派生写入统一收在 {@link ComponentConnectorDepSupport}。
+ * {@link ComponentDraftSupport}；连接器依赖行与契约列的派生写入统一收在 {@link ScriptContractWriter}。
  *
  * @author databus
  */
@@ -47,6 +48,8 @@ public class DatabusComponentServiceImpl implements IDatabusComponentService {
     private final ComponentScriptSupport scriptSupport;
 
     private final ComponentDraftSupport draftSupport;
+
+    private final ScriptComponentReloader scriptReloader;
 
     @Override
     public DatabusComponentVo queryById(Long id) {
@@ -116,6 +119,11 @@ public class DatabusComponentServiceImpl implements IDatabusComponentService {
     @Override
     public List<ScriptRuntimeVo> queryRuntimeHealth() {
         return scriptSupport.queryRuntimeHealth();
+    }
+
+    @Override
+    public List<ScriptRuntimeVo> reloadScripts(String code) {
+        return scriptReloader.reload(code);
     }
 
     @Override

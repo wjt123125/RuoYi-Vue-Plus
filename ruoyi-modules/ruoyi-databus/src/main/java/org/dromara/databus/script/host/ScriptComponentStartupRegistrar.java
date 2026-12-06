@@ -1,11 +1,8 @@
 package org.dromara.databus.script.host;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.dromara.databus.domain.DatabusComponent;
-import org.dromara.databus.enums.ComponentStatusEnum;
-import org.dromara.databus.mapper.DatabusComponentMapper;
+import org.dromara.databus.domain.vo.ScriptRuntimeVo;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
@@ -17,8 +14,10 @@ import java.util.List;
  * 「补课老师」：保存时干的事，启动时原样再干一遍。
  *
  * <p>保存时编译出来的类只活在内存里，重启就全没了；好在源码存在数据库里，
- * 什么都不丢。所以应用起来后，这个 Runner 把库里启用中的脚本件全捞出来，
- * 逐个「编译 + 注册」，把工位一个个重新坐上——库里有什么，现网就有什么。
+ * 什么都不丢。所以应用起来后，交给 {@link ScriptComponentReloader} 把库里启用中的
+ * 脚本件全捞出来，逐个「编译 + 物化契约 + 注册」，把工位一个个重新坐上——
+ * 库里有什么，现网就有什么。运行期的 {@code /script/reload} 走同一条流水线，
+ * 启动与热重载不会出现两套口径。
  *
  * <p>排位 @Order(200)，刻意排在内置组件扫描（ComponentSchemaScanner，
  * @Order(100)）之后：FlowBus 先收内置 @LiteflowComponent，库存脚本件随后
@@ -40,44 +39,17 @@ import java.util.List;
 @Order(200)
 public class ScriptComponentStartupRegistrar implements ApplicationRunner {
 
-    private final DatabusComponentMapper componentMapper;
+    private final ScriptComponentReloader scriptReloader;
 
-    private final JavaSourceCompiler scriptCompiler;
-
-    private final ScriptComponentRegistrar scriptRegistrar;
-
-    /**
-     * 启动补课主流程：捞库存（启用 + 有源码，按 id 升序保证日志顺序稳定）
-     * → 逐件「编译 + 注册」→ 末了数出成败各几个。单件失败走 markFailed
-     * 记台账、循环继续，不停课。
-     */
     @Override
     public void run(ApplicationArguments args) {
-        List<DatabusComponent> rows = componentMapper.selectList(Wrappers.<DatabusComponent>lambdaQuery()
-            .eq(DatabusComponent::getStatus, ComponentStatusEnum.ENABLED.getCode())
-            .isNotNull(DatabusComponent::getScriptBody)
-            .ne(DatabusComponent::getScriptBody, "")
-            .orderByAsc(DatabusComponent::getId));
-        if (rows.isEmpty()) {
+        List<ScriptRuntimeVo> results = scriptReloader.reload(null);
+        if (results.isEmpty()) {
             log.info("[databus-script] 无库存脚本件，跳过启动注册");
             return;
         }
-        int ok = 0;
-        int failed = 0;
-        for (DatabusComponent row : rows) {
-            try {
-                ScriptArtifact artifact = scriptCompiler.compile(row.getScriptBody());
-                scriptRegistrar.register(row, artifact);
-                ok++;
-            } catch (Exception e) {
-                failed++;
-                String message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-                scriptRegistrar.markFailed(row.getId(), row.getComponentCode(), row.getVersion(), message);
-                log.error("[databus-script] 库存脚本件启动注册失败 code={}, version={}：{}",
-                    row.getComponentCode(), row.getVersion(), message, e);
-            }
-        }
+        long ok = results.stream().filter(r -> Boolean.TRUE.equals(r.getHealthy())).count();
         log.info("[databus-script] 库存脚本件启动注册完成：成功 {} 个，失败 {} 个（共 {} 个）",
-            ok, failed, rows.size());
+            ok, results.size() - ok, results.size());
     }
 }

@@ -186,8 +186,9 @@ public class ComponentWriteSupport {
     }
 
     /**
-     * 官方件（owner_type=SYSTEM）的源码正本在仓库资源里，随应用版本物化，接口侧一律只读：
-     * 改了也会在下次启动被装载器覆盖，直接拒绝。
+     * 官方件（owner_type=SYSTEM）的源码正本随平台 SQL 迁移维护（如 aiChat 见
+     * script/sql/databus/databus_component_ai_chat.sql），接口侧一律只读：
+     * 需要升级时由平台发 SQL 并调用 /script/reload 重编译，避免接口改写与随版本物化的正本分叉。
      * <p>
      * 启停不走这里：{@link #updateStatus} 专门留给运维做紧急止血。
      *

@@ -26,7 +26,8 @@ public class ChainInputParam implements Serializable {
     private String path;
 
     /**
-     * 类型标记：text/number/boolean/object/array（仅存储，不做类型校验）
+     * 类型标记：text/number/boolean/object/array/file/files（仅存储，不做类型强校验；
+     * file/files 由前端渲染文件上传控件，执行前由 FileBindingService 校验描述符）
      */
     private String type;
 

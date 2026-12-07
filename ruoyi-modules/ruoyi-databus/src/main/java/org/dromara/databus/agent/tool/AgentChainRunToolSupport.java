@@ -5,10 +5,13 @@ import org.dromara.databus.agent.run.AgentRunContext;
 import org.dromara.databus.agent.event.AgentCardChannel;
 import org.dromara.databus.agent.event.AgentCard;
 import org.dromara.databus.agent.support.AgentGuard;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.json.utils.JsonUtils;
+import org.dromara.common.redis.utils.RedisUtils;
 import org.dromara.databus.config.properties.DatabusAgentProperties;
 import org.dromara.databus.domain.bo.PreviewRunBo;
 import org.dromara.databus.domain.vo.DatabusChainVo;
@@ -18,14 +21,17 @@ import org.dromara.databus.executor.DatabusExecutionResult;
 import org.dromara.databus.service.IDatabusChainService;
 import org.dromara.databus.service.IDatabusPreviewRunService;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.dromara.databus.agent.tool.AgentToolText.trimToNull;
@@ -62,15 +68,25 @@ public class AgentChainRunToolSupport {
      */
     private static final int MAX_CHECK_VALUE_BYTES = 512;
 
+    /**
+     * 审批卡对应的调用参数缓存：确认轮模型无法从续接摘要重建 files，服务端按会话取回原参数
+     */
+    private static final String PENDING_KEY_PREFIX = "databus:agent:chain-run-pending:";
+    private static final Duration PENDING_TTL = Duration.ofMinutes(10);
+    private static final ObjectMapper PENDING_MAPPER = new ObjectMapper()
+        .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+
     private final AgentGuard agentGuard;
     private final IDatabusChainService chainService;
     private final IDatabusPreviewRunService previewRunService;
     private final AgentApprovalService approvalService;
     private final AgentCardChannel cardChannel;
     private final DatabusAgentProperties properties;
+    private final AgentChainRunFileSupport chainRunFileSupport;
 
     public Map<String, Object> doChainRun(AgentRunContext context, Long chainId, String payloadJson,
-                                          Boolean userConfirmed, String outputPaths, String expect) {
+                                          Boolean userConfirmed, String outputPaths, String expect,
+                                          List<AgentChainRunFileSupport.FileInput> files) {
         if (chainId == null) {
             throw new IllegalArgumentException("chainId 不能为空");
         }
@@ -87,15 +103,40 @@ public class AgentChainRunToolSupport {
         if (!Objects.equals(chain.getCreateBy(), context.userId())) {
             throw new IllegalArgumentException("只能试跑自己创建的链路");
         }
+        // 确认轮：续接摘要会截断 files，模型无法重建描述符，直接复用卡片展示的那次调用
+        boolean confirmed = Boolean.TRUE.equals(userConfirmed) && agentGuard.hasCardConfirm(context.runId());
+        PendingChainRun pending = confirmed ? loadPending(context.conversationId()) : null;
+        AgentChainRunFileSupport.PreparedRequest prepared;
+        String effectivePayload;
+        String effectiveOutputPaths;
+        String effectiveExpect;
+        if (pending != null && pending.matches(context.userId(), chainId)) {
+            prepared = new AgentChainRunFileSupport.PreparedRequest(
+                pending.payloadJson(), pending.files(), pending.inputFileIds());
+            effectivePayload = pending.payloadJson();
+            effectiveOutputPaths = pending.outputPaths();
+            effectiveExpect = pending.expect();
+            log.info("[databus-agent] chain_run 复用审批卡参数 conversationId={} chainId={}",
+                context.conversationId(), chainId);
+        } else {
+            // 文件入参先落描述符：字节不进上下文，审批卡与模型只看文件名/大小
+            prepared = chainRunFileSupport.prepare(context, payloadJson, files);
+            effectivePayload = prepared.payloadJson();
+            effectiveOutputPaths = outputPaths;
+            effectiveExpect = expect;
+        }
 
         // 会话级审批闸：判定只看规则扫描链路事实；userConfirmed 必须对得上本轮卡片回执
         AgentApprovalModeEnum mode = approvalService.getMode(context.conversationId(), context.userId());
         AgentApprovalService.Impact impact = approvalService.scan(chain.getCmpProperty());
-        boolean confirmed = Boolean.TRUE.equals(userConfirmed) && agentGuard.hasCardConfirm(context.runId());
         AgentApprovalService.Decision decision = approvalService.decide(mode, impact, confirmed);
         if (!decision.allowed()) {
-            AgentCard card = buildApprovalCard(context, chain, impact, payloadJson, outputPaths, expect);
+            AgentCard card = buildApprovalCard(context, chain, impact, effectivePayload, effectiveOutputPaths,
+                effectiveExpect, prepared.files());
             boolean delivered = cardChannel.send(context.runId(), card);
+            if (delivered) {
+                savePending(context, chainId, effectivePayload, effectiveOutputPaths, effectiveExpect, prepared);
+            }
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("ok", false);
             payload.put("errorType", ERROR_REQUIRE_APPROVAL);
@@ -112,8 +153,12 @@ public class AgentChainRunToolSupport {
         PreviewRunBo bo = new PreviewRunBo();
         bo.setJsonEl(chain.getCmpProperty());
         bo.setInputParams(chain.getInputParams());
-        bo.setRequestJson(payloadJson);
+        bo.setRequestJson(effectivePayload);
         PreviewRunVo result = previewRunService.run(bo);
+        if (confirmed) {
+            // 一次确认只兑换一次执行，避免缓存被重复消费
+            deletePending(context.conversationId());
+        }
 
         List<Map<String, Object>> nodeErrors = new ArrayList<>();
         boolean truncated = false;
@@ -158,8 +203,13 @@ public class AgentChainRunToolSupport {
             payload.put("errorReason", reason);
             payload.put("retryable", isRetryable(errorType));
         } else {
-            payload.put("output", buildOutput(result.getContextJson(), outputPaths));
-            payload.put("checks", buildChecks(result.getContextJson(), expect));
+            payload.put("output", buildOutput(result.getContextJson(), effectiveOutputPaths));
+            payload.put("checks", buildChecks(result.getContextJson(), effectiveExpect));
+        }
+        if (Boolean.TRUE.equals(result.getExecuted())) {
+            // 输出文件只回元信息与下载地址，描述符本身留在上下文里
+            payload.put("files", chainRunFileSupport.outputFiles(result.getContextJson(), prepared.inputFileIds(),
+                context.userId()));
         }
         payload.put("nodeErrors", nodeErrors);
         payload.put("truncated", truncated);
@@ -182,7 +232,8 @@ public class AgentChainRunToolSupport {
      */
     private static AgentCard buildApprovalCard(AgentRunContext context, DatabusChainVo chain,
                                                AgentApprovalService.Impact impact, String payloadJson,
-                                               String outputPaths, String expect) {
+                                               String outputPaths, String expect,
+                                               List<AgentChainRunFileSupport.ResolvedFile> files) {
         List<String> riskyNames = new ArrayList<>();
         for (AgentApprovalService.ImpactNode node : impact.nodes()) {
             if (isRisky(node.kind())) {
@@ -196,6 +247,9 @@ public class AgentChainRunToolSupport {
         if (!riskyNames.isEmpty()) {
             body.append("需要确认的节点：").append(String.join("、", riskyNames)).append("。");
         }
+        if (files != null && !files.isEmpty()) {
+            body.append("附带文件 ").append(files.size()).append(" 个：").append(fileBrief(files)).append('。');
+        }
         List<AgentCard.Option> options = List.of(
             new AgentCard.Option(ACTION_CONFIRM, "确认执行",
                 "按影响清单真实执行一次", "primary"),
@@ -204,7 +258,32 @@ public class AgentChainRunToolSupport {
         String runId = context.runId() == null ? "run" : context.runId();
         String cardId = runId + ":card-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
         return AgentCard.confirm(cardId, "试跑「" + chain.getChainName() + "」", body.toString(),
-            buildRunDetail(chain, payloadJson, outputPaths, expect), options);
+            buildRunDetail(chain, payloadJson, outputPaths, expect, files), options);
+    }
+
+    /**
+     * 审批卡文件摘要：只列文件名与大小，不出现任何字节内容。
+     */
+    private static String fileBrief(List<AgentChainRunFileSupport.ResolvedFile> files) {
+        List<String> parts = new ArrayList<>();
+        for (AgentChainRunFileSupport.ResolvedFile file : files) {
+            parts.add(file.fileName() + "（" + formatSize(file.fileSize()) + "）");
+        }
+        return String.join("、", parts);
+    }
+
+    /**
+     * 文件大小展示：B/KB/MB 三档。
+     */
+    private static String formatSize(Long size) {
+        long bytes = size == null ? 0 : size;
+        if (bytes < 1024) {
+            return bytes + " B";
+        }
+        if (bytes < 1024 * 1024) {
+            return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        }
+        return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
     }
 
     /**
@@ -212,13 +291,20 @@ public class AgentChainRunToolSupport {
      * <p>
      * 只列本次调用实际带的参数，空值不占行；不写解释性文案，解释留给 body。
      */
-    private static String buildRunDetail(DatabusChainVo chain, String payloadJson, String outputPaths, String expect) {
+    private static String buildRunDetail(DatabusChainVo chain, String payloadJson, String outputPaths, String expect,
+                                        List<AgentChainRunFileSupport.ResolvedFile> files) {
         StringBuilder detail = new StringBuilder(TOOL_CHAIN_RUN).append('\n');
         detail.append("  chainId: ").append(chain.getId()).append('\n');
         detail.append("  chainName: ").append(chain.getChainName());
         String payload = trimToNull(payloadJson);
         if (payload != null) {
             detail.append('\n').append("  payload: ").append(payload);
+        }
+        if (files != null && !files.isEmpty()) {
+            for (AgentChainRunFileSupport.ResolvedFile file : files) {
+                detail.append('\n').append("  file: ").append(file.path()).append(" ← ")
+                    .append(file.fileName()).append("（").append(formatSize(file.fileSize())).append('）');
+            }
         }
         String paths = trimToNull(outputPaths);
         if (paths != null) {
@@ -267,7 +353,8 @@ public class AgentChainRunToolSupport {
         if (cardDelivered) {
             sb.append("确认卡片已在对话中展示，本轮到此为止：不要复述影响清单、不要用文字再问一遍，")
                 .append("只需提示用户点卡片上的按钮。用户点确认后会收到【卡片回执】，")
-                .append("那时再带 userConfirmed=true 重新调用。");
+                .append("那时再带 userConfirmed=true 重新调用（chainId 保持不变；files / payloadJson 可省略，")
+                .append("服务端会复用卡片对应的文件参数，不要重新索要 attachmentId，也不要改传 fileId）。");
         } else {
             sb.append("确认卡片未能送达前端（连接可能已断开），本轮到此为止：")
                 .append("请提示用户刷新后重试，不要带 userConfirmed=true 直接重调。");
@@ -503,6 +590,65 @@ public class AgentChainRunToolSupport {
         return ERROR_VALIDATION.equals(errorType) || ERROR_CONFIG.equals(errorType)
             || ERROR_RUNTIME.equals(errorType) || ERROR_TIMEOUT.equals(errorType)
             || ERROR_EXTERNAL.equals(errorType);
+    }
+
+    /**
+     * 缓存审批卡对应的完整调用参数（按会话，短 TTL），确认轮据此还原 files 描述符。
+     */
+    private void savePending(AgentRunContext context, Long chainId, String payloadJson, String outputPaths,
+                             String expect, AgentChainRunFileSupport.PreparedRequest prepared) {
+        if (!StringUtils.hasText(context.conversationId())) {
+            return;
+        }
+        try {
+            PendingChainRun pending = new PendingChainRun(context.userId(), chainId, payloadJson, outputPaths, expect,
+                prepared.files(), prepared.inputFileIds());
+            RedisUtils.setCacheObject(PENDING_KEY_PREFIX + context.conversationId(),
+                PENDING_MAPPER.writeValueAsString(pending), PENDING_TTL);
+        } catch (Exception e) {
+            log.warn("[databus-agent] 写入审批卡参数缓存失败 conversationId={}", context.conversationId(), e);
+        }
+    }
+
+    /**
+     * 读取确认轮要复用的调用参数；缺失或损坏时返回 null，退回模型本次入参。
+     */
+    private PendingChainRun loadPending(String conversationId) {
+        if (!StringUtils.hasText(conversationId)) {
+            return null;
+        }
+        try {
+            String json = RedisUtils.getCacheObject(PENDING_KEY_PREFIX + conversationId);
+            if (!StringUtils.hasText(json)) {
+                return null;
+            }
+            return PENDING_MAPPER.readValue(json, PendingChainRun.class);
+        } catch (Exception e) {
+            log.warn("[databus-agent] 读取审批卡参数缓存失败 conversationId={}", conversationId, e);
+            return null;
+        }
+    }
+
+    private void deletePending(String conversationId) {
+        if (!StringUtils.hasText(conversationId)) {
+            return;
+        }
+        try {
+            RedisUtils.deleteObject(PENDING_KEY_PREFIX + conversationId);
+        } catch (Exception e) {
+            log.warn("[databus-agent] 删除审批卡参数缓存失败 conversationId={}", conversationId, e);
+        }
+    }
+
+    /**
+     * 审批卡对应的那次调用：参数、输出路径、断言与文件摘要。
+     */
+    private record PendingChainRun(Long userId, Long chainId, String payloadJson, String outputPaths, String expect,
+                                   List<AgentChainRunFileSupport.ResolvedFile> files, Set<Long> inputFileIds) {
+
+        boolean matches(Long currentUserId, Long currentChainId) {
+            return Objects.equals(chainId, currentChainId) && Objects.equals(userId, currentUserId);
+        }
     }
 
     private static List<String> parseStringArray(String json) {

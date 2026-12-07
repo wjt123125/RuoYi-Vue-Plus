@@ -23,6 +23,7 @@ import org.dromara.databus.enums.ChainStatusEnum;
 import org.dromara.databus.executor.DatabusExecutionResult;
 import org.dromara.databus.executor.DatabusExecutor;
 import org.dromara.databus.mapper.DatabusChainMapper;
+import org.dromara.databus.mapper.DatabusExecutionFileMapper;
 import org.dromara.databus.mapper.DatabusExecutionMapper;
 import org.dromara.databus.mapper.DatabusExecutionNodeMapper;
 import org.dromara.databus.service.IDatabusExecutionService;
@@ -47,6 +48,8 @@ public class DatabusExecutionServiceImpl implements IDatabusExecutionService {
     private final DatabusExecutionMapper executionMapper;
 
     private final DatabusExecutionNodeMapper nodeMapper;
+
+    private final DatabusExecutionFileMapper executionFileMapper;
 
     private final DatabusChainMapper chainMapper;
 
@@ -90,6 +93,8 @@ public class DatabusExecutionServiceImpl implements IDatabusExecutionService {
                 .orderByAsc(DatabusExecutionNode::getStartTime)
                 .orderByAsc(DatabusExecutionNode::getId));
         detail.setNodes(nodes);
+        // 运行文件清单：入参 + 产物，只给元数据，字节由前端按 fileId 走内容接口
+        detail.setFiles(executionFileMapper.selectFilesByExecutionId(id));
         return detail;
     }
 

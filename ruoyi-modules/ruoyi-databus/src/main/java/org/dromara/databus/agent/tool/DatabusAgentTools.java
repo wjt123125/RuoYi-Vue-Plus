@@ -355,6 +355,9 @@ public class DatabusAgentTools {
         + "返回 success、costMs、节点级错误 nodeErrors（含 nodeName 与错误原因）、输出片段 output 与断言结果 checks。"
         + "payloadJson 是试跑入参 JSON，作为上下文根 $；不传按空入参跑。"
         + "outputPaths 是 JSONPath 数组字符串（如 [\"$.user.id\"]），只回这些路径的值；不传则回上下文各顶层字段摘要。"
+        + "files 是文件入参数组，每项 {path, attachmentId 或 fileId}：attachmentId 取自当前会话附件，fileId 为已有运行文件；"
+        + "path 指向 payload 里的字段（如 $.request.files），目标为数组时自动追加。文件以 {\"$file\":\"id\"} 描述符进入上下文，"
+        + "字节不会进入模型上下文；返回的 files 只有文件名、大小与下载地址。"
         + "expect 是断言数组字符串（如 [{\"path\":\"$.count\",\"op\":\"gte\",\"value\":1}]），只做判定不落库。"
         + "执行前受会话审批模式约束：需要审批时返回 errorType=REQUIRE_APPROVAL，确认卡片会由前端展示，"
         + "你只需简短说一句「需要你确认」，不要复述影响清单、不要用文字再问一遍；"
@@ -367,15 +370,18 @@ public class DatabusAgentTools {
         @ToolParam(description = "试跑入参 JSON，作为上下文根 $；不传按空入参跑", required = false) String payloadJson,
         @ToolParam(description = "是否已得到用户明确同意（用户回复确认后再传 true）", required = false) Boolean userConfirmed,
         @ToolParam(description = "要回传的输出路径，JSONPath 数组字符串；不传回上下文摘要", required = false) String outputPaths,
-        @ToolParam(description = "期望断言，JSON 数组字符串 [{path,op,value}]，只判定不落库", required = false) String expect) {
+        @ToolParam(description = "期望断言，JSON 数组字符串 [{path,op,value}]，只判定不落库", required = false) String expect,
+        @ToolParam(description = "文件入参数组 [{path, attachmentId 或 fileId}]；path 如 $.request.files，数组路径自动追加",
+            required = false) List<AgentChainRunFileSupport.FileInput> files) {
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("chainId", chainId);
         args.put("payloadJson", payloadJson);
         args.put("userConfirmed", userConfirmed);
         args.put("outputPaths", outputPaths);
         args.put("expect", expect);
+        args.put("files", files);
         return toolExecution.execute(TOOL_CHAIN_RUN, args, PERMISSION_RUN,
-            ctx -> chainRunSupport.doChainRun(ctx, chainId, payloadJson, userConfirmed, outputPaths, expect));
+            ctx -> chainRunSupport.doChainRun(ctx, chainId, payloadJson, userConfirmed, outputPaths, expect, files));
     }
 
     /**

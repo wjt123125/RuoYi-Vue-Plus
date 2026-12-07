@@ -60,6 +60,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.dromara.databus.constant.AgentConstants.ACTION_CANCEL;
+import static org.dromara.databus.constant.AgentConstants.ACTION_CONFIRM;
 import static org.dromara.databus.constant.AgentConstants.EVENT_CARD;
 import static org.dromara.databus.constant.AgentConstants.EVENT_CARD_REPLY;
 import static org.dromara.databus.constant.AgentConstants.EVENT_SYSTEM_EVENT;
@@ -345,6 +346,11 @@ public class DatabusAgentRunServiceImpl implements IDatabusAgentRunService {
                 hint.append("；补充说明：").append(text);
             }
             hint.append("。");
+            if (actions.contains(ACTION_CONFIRM)) {
+                hint.append("这是确认执行：直接以 userConfirmed=true 重新调用原工具（如 databus_chain_run，chainId 保持不变）；")
+                    .append("files / payloadJson 可省略，服务端会复用该卡片对应的参数，")
+                    .append("不要重新索要 attachmentId，也不要改传 fileId。");
+            }
         }
 
         AgentCardReplyBo normalized = new AgentCardReplyBo();

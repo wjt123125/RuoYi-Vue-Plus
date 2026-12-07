@@ -3,8 +3,10 @@ package org.dromara.databus.mapper;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.dromara.common.mybatis.core.mapper.BaseMapperPlus;
 import org.dromara.databus.domain.DatabusExecutionFile;
+import org.dromara.databus.domain.vo.ExecutionFileVo;
 
 import java.util.List;
 
@@ -32,6 +34,21 @@ public interface DatabusExecutionFileMapper extends BaseMapperPlus<DatabusExecut
         + "</foreach>"
         + "</script>")
     int insertIgnoreBatch(@Param("rows") List<DatabusExecutionFile> rows);
+
+    /**
+     * 查询一次执行关联的文件清单（入参 + 产物），按方向、绑定顺序排列。
+     *
+     * @param executionId 执行记录 id
+     * @return 文件元数据清单
+     */
+    @Select("SELECT ef.file_id AS fileId, f.file_name AS fileName, f.mime_type AS mimeType, "
+        + "f.file_size AS fileSize, f.sha256 AS sha256, ef.direction AS direction, "
+        + "ef.path AS path, f.source AS source "
+        + "FROM databus_execution_file ef "
+        + "JOIN databus_file f ON f.id = ef.file_id AND f.del_flag = '0' "
+        + "WHERE ef.execution_id = #{executionId} "
+        + "ORDER BY ef.direction, ef.create_time, ef.id")
+    List<ExecutionFileVo> selectFilesByExecutionId(@Param("executionId") Long executionId);
 
     /**
      * 回收执行记录已不存在的残留引用（执行保留期清理后的顺带回收）。

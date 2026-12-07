@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * 链路运行文件台账。
  * <p>
  * 上下文只保存 {@code {"$file":"<id>"}} 描述符，字节存私有对象存储，按
- * {@code storage_key} 定位；执行期由 {@code DatabusFileResolver} 在组件边界物化。
+ * {@code storage_key} 定位；执行期由 {@code DatabusFileAccess} 在组件边界按需读取。
  * 同用户、同内容重复上传复用同一行（命中 {@code sha256 + file_size}），因此
  * 一行对应一个对象，删行即可删对象（除非另有人共用同一 key）。
  *

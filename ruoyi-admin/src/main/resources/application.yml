@@ -117,6 +117,8 @@ security:
     - /warm-flow-ui/config
     - /snail-chat/**
     - /api/snail/chat/**
+    # 数据总线对外开放接口：使用 dbk_ 令牌鉴权，不走平台登录态
+    - /databus/open/**
 
 # MyBatisPlus配置
 # https://baomidou.com/config/

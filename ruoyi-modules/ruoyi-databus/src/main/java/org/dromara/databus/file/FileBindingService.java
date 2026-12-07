@@ -24,7 +24,8 @@ import java.util.Set;
  *     <li>无执行记录（试运行草稿 / 日志关闭）时只做归属与可用性校验，保留 24h 临时寿命；</li>
  *     <li>有执行记录时写 {@code databus_execution_file(INPUT)} 并把文件寿命延长到执行保留期。</li>
  * </ul>
- * 旧链路内联 {@code {fileName, fileContent, fileSize}} 不视为描述符，原样放行。
+ * 只认 {@code {"$file":"<id>"}} 描述符；旧版内联 {@code {fileName, fileContent, fileSize}}
+ * 不再支持。
  *
  * @author databus
  */
@@ -34,8 +35,6 @@ import java.util.Set;
 public class FileBindingService {
 
     private final IDatabusFileService fileService;
-
-    private final DatabusFileResolver fileResolver;
 
     private final DatabusFileProperties properties;
 
@@ -80,7 +79,7 @@ public class FileBindingService {
      */
     private void collect(Object value, String path, List<FileRef> out) {
         if (value instanceof Map<?, ?> map) {
-            Long fileId = fileResolver.fileId(value);
+            Long fileId = DatabusFileAccess.fileIdOf(value);
             if (fileId != null) {
                 out.add(new FileRef(fileId, path));
                 return;

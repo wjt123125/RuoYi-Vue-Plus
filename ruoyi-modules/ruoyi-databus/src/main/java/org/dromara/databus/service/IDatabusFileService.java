@@ -41,6 +41,23 @@ public interface IDatabusFileService {
     DatabusFileVo store(byte[] bytes, String fileName, String mimeType, FileSourceEnum source);
 
     /**
+     * 登记已存在对象存储的文件（不复制字节）。
+     * <p>
+     * 供会话附件等已有 {@code storageKey} 的场景转成运行文件：只落台账行，
+     * 与 {@link #store} 共用去重、TTL 与大小限制。
+     *
+     * @param storageKey 对象存储 key
+     * @param fileName   原始文件名
+     * @param mimeType   MIME 类型
+     * @param fileSize   字节数
+     * @param sha256     内容指纹
+     * @param source     来源，AI 助手投喂传 {@link FileSourceEnum#AGENT}
+     * @return 文件信息（含可直填上下文的 descriptor）
+     */
+    DatabusFileVo register(String storageKey, String fileName, String mimeType, long fileSize, String sha256,
+                           FileSourceEnum source);
+
+    /**
      * 查询文件详情（校验归属）。
      *
      * @param id 文件 id
@@ -71,6 +88,15 @@ public interface IDatabusFileService {
      * @return 文件内容
      */
     FileContent content(Long id);
+
+    /**
+     * 认领无主文件：AI 工具线程没有登录态，台账 create_by 落成系统占位 -1，
+     * 产物归到任务发起人后才能被同用户引用与下载。
+     *
+     * @param id     文件 id
+     * @param userId 发起人用户 id
+     */
+    void claimOwner(Long id, Long userId);
 
     /**
      * 撤回文件：逻辑删除，无存活共用对象时立即删对象存储，剩余行由清理任务回收。

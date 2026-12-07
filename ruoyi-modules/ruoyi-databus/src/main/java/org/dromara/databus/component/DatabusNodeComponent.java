@@ -4,9 +4,8 @@ import com.jayway.jsonpath.TypeRef;
 import com.yomahub.liteflow.core.NodeComponent;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
-import org.dromara.common.core.utils.SpringUtils;
 import org.dromara.databus.context.DatabusContext;
-import org.dromara.databus.file.DatabusFileResolver;
+import org.dromara.databus.file.DatabusFileAccess;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -74,17 +73,25 @@ public abstract class DatabusNodeComponent extends NodeComponent {
     }
 
     /**
-     * 解析参数：含 {@code {{ }}} 的字段求值（整字段保留原类型 / 嵌入拼接），
-     * 不含的原样返回；求值结果中若有文件描述符 {@code {"$file":"<id>"}}，
-     * 在组件边界物化为旧版内联文件对象（fileName + base64 fileContent），
-     * 让存量脚本（fileUpload / aiChat 等）无需感知文件台账即可消费上传文件。
+     * 解析参数：含 {@code {{ }}} 的字段求值（整字段保留原类型 / 嵌入拼接），不含的原样返回。
+     * <p>
+     * 不再对文件描述符 {@code {"$file":"<id>"}} 做任何自动展开——上下文里文件只有引用，
+     * 需要内容时必须显式调用 {@link #files()} 拿到句柄后现取现放。
      *
      * @param input 参数原始值
-     * @return 解析并物化后的值
+     * @return 求值后的值
      */
     protected Object resolveParam(Object input) {
-        Object resolved = getDatabusContext().resolve(input);
-        return SpringUtils.getBean(DatabusFileResolver.class).materialize(resolved);
+        return getDatabusContext().resolve(input);
+    }
+
+    /**
+     * 当前执行绑定的文件访问对象（与 Groovy 脚本的 {@code databusContext.files()} 是同一个对象）。
+     * <p>
+     * 只读引用清单用 {@code files().at(path)}，产出文件用 {@code files().publish(...)}。
+     */
+    protected DatabusFileAccess files() {
+        return getDatabusContext().files();
     }
 
     /**

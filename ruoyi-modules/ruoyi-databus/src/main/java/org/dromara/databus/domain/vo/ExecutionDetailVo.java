@@ -29,4 +29,9 @@ public class ExecutionDetailVo implements Serializable {
      */
     private List<DatabusExecutionNodeVo> nodes;
 
+    /**
+     * 本次执行关联的运行文件（入参与产物），只含元数据，不含字节
+     */
+    private List<ExecutionFileVo> files;
+
 }

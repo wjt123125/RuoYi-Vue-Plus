@@ -23,6 +23,11 @@ public class DatabusFileProperties {
     private int maxSizeMb = 50;
 
     /**
+     * 文本抽取上限（MB）：{@code text()} 只允许不超过该大小的文本文件，避免把大文本读进内存。
+     */
+    private int maxTextMb = 10;
+
+    /**
      * 单次执行允许引用的文件数上限。
      */
     private int maxFilesPerRun = 20;

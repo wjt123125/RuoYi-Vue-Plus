@@ -3,6 +3,7 @@ package org.dromara.databus.controller;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.domain.R;
+import org.dromara.databus.config.properties.DatabusFileProperties;
 import org.dromara.databus.domain.vo.DatabusFileVo;
 import org.dromara.databus.enums.FileSourceEnum;
 import org.dromara.databus.service.IDatabusFileService;
@@ -35,6 +36,19 @@ import java.nio.charset.StandardCharsets;
 public class DatabusFileController {
 
     private final IDatabusFileService fileService;
+
+    private final DatabusFileProperties fileProperties;
+
+    /**
+     * 上传限额：前端选文件后先按此预检，超限文件不发请求，
+     * 避免传输层中断连接、业务校验没机会返回具体原因。
+     *
+     * @return 单文件大小上限（MB）
+     */
+    @GetMapping("/upload-limit")
+    public R<Integer> uploadLimit() {
+        return R.ok(fileProperties.getMaxSizeMb());
+    }
 
     /**
      * 上传一个运行文件。

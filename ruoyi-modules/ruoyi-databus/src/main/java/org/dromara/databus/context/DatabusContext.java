@@ -12,8 +12,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.SpringUtils;
 import org.dromara.databus.connector.Connection;
+import org.dromara.databus.config.properties.DatabusFileProperties;
 import org.dromara.databus.executor.trace.ExecutionTrace;
-import org.dromara.databus.file.FileOutputService;
+import org.dromara.databus.file.DatabusFileAccess;
+import org.dromara.databus.service.IDatabusFileService;
 import org.dromara.databus.util.JsonCodec;
 import org.dromara.databus.util.PathResolver;
 
@@ -138,6 +140,13 @@ public class DatabusContext {
     @JsonIgnore
     private transient ExecutionTrace executionTrace;
 
+    /**
+     * 当前执行绑定的文件访问对象（懒创建，与组件基类 {@code files()} 共用同一实例）。
+     * <p>只缓存元数据句柄，不缓存文件字节；同样排除序列化。
+     */
+    @JsonIgnore
+    private transient volatile DatabusFileAccess fileAccess;
+
     private DatabusContext(DocumentContext document) {
         this.document = document;
     }
@@ -256,36 +265,37 @@ public class DatabusContext {
      */
     public void write(String path, Object value) {
         String resolvedPath = substituteLoopVars(path);
-        // 旧版内联文件（fileName + base64 fileContent）在写入边界转描述符，字节落到文件台账，
-        // 避免执行记录/上下文快照出现大段 base64；转换失败时保留原值，不阻断执行
-        Object stored = captureFileOutputs(value, resolvedPath);
         withWriteLock(() -> {
             try {
-                document.set(resolvedPath, stored);
+                document.set(resolvedPath, value);
             } catch (Exception e) {
                 // createPath 契约：调用方必须已持有写锁（此处已持有，禁止移到锁外）
                 createPath(resolvedPath);
-                document.set(resolvedPath, stored);
+                document.set(resolvedPath, value);
             }
         });
     }
 
     /**
-     * 把待写入值里的内联文件对象转成文件描述符。
-     *
-     * @param value 待写入值
-     * @param path  已展开的上下文路径
-     * @return 转换后的值；无文件或登记失败时原样返回
+     * 取当前执行绑定的文件访问对象。
+     * <p>
+     * Java 组件基类 {@code files()} 与 Groovy 脚本 {@code databusContext.files()} 返回同一实例；
+     * 文件内容一律走句柄现取现放，不进入上下文文档、执行记录与模型上下文。
      */
-    private Object captureFileOutputs(Object value, String path) {
-        try {
-            ExecutionTrace trace = this.executionTrace;
-            Long recordId = trace == null ? null : trace.getRecordId();
-            return SpringUtils.getBean(FileOutputService.class).capture(value, recordId, path);
-        } catch (Exception e) {
-            log.warn("文件产物登记失败，保留内联内容：path={}, err={}", path, e.getMessage());
-            return value;
+    public DatabusFileAccess files() {
+        DatabusFileAccess access = this.fileAccess;
+        if (access == null) {
+            synchronized (this) {
+                access = this.fileAccess;
+                if (access == null) {
+                    access = new DatabusFileAccess(this,
+                        SpringUtils.getBean(IDatabusFileService.class),
+                        SpringUtils.getBean(DatabusFileProperties.class));
+                    this.fileAccess = access;
+                }
+            }
         }
+        return access;
     }
 
     /**

@@ -52,6 +52,11 @@ public class DatabusFileServiceImpl implements IDatabusFileService {
      */
     private static final String CLEANUP_LOCK_KEY = "databus:file:cleanup";
 
+    /**
+     * 无登录态时 MyBatis 自动填充的创建人占位值（与 InjectionMetaObjectHandler 一致）。
+     */
+    private static final Long SYSTEM_USER_ID = -1L;
+
     private final DatabusFileMapper fileMapper;
 
     private final DatabusExecutionFileMapper refMapper;
@@ -90,6 +95,47 @@ public class DatabusFileServiceImpl implements IDatabusFileService {
             throw new ServiceException("文件不能超过 " + properties.getMaxSizeMb() + "MB");
         }
         return persist(bytes, StringUtils.hasText(fileName) ? fileName : "unnamed", mimeType, source);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public DatabusFileVo register(String storageKey, String fileName, String mimeType, long fileSize, String sha256,
+                                  FileSourceEnum source) {
+        if (!StringUtils.hasText(storageKey)) {
+            throw new ServiceException("附件缺少存储信息");
+        }
+        if (!StringUtils.hasText(sha256)) {
+            throw new ServiceException("附件缺少内容指纹");
+        }
+        long maxBytes = (long) properties.getMaxSizeMb() * 1024 * 1024;
+        if (fileSize <= 0 || fileSize > maxBytes) {
+            throw new ServiceException("文件不能超过 " + properties.getMaxSizeMb() + "MB");
+        }
+        String name = StringUtils.hasText(fileName) ? fileName : "unnamed";
+        Long userId = LoginHelper.getUserId();
+        LocalDateTime unboundExpire = LocalDateTime.now().plusHours(properties.getUnboundTtlHours());
+
+        DatabusFile existing = fileMapper.selectOwnedByHash(sha256, fileSize, userId);
+        if (existing != null) {
+            if (!FileStatusEnum.READY.getCode().equals(existing.getStatus())) {
+                throw new ServiceException("文件处于隔离状态，不能复用");
+            }
+            extendExpire(existing, unboundExpire);
+            return toVo(existing);
+        }
+
+        DatabusFile entity = new DatabusFile();
+        entity.setId(IdWorker.getId());
+        entity.setFileName(name);
+        entity.setMimeType(mimeType);
+        entity.setFileSize(fileSize);
+        entity.setSha256(sha256);
+        entity.setStorageKey(storageKey);
+        entity.setSource(source == null ? FileSourceEnum.AGENT.getCode() : source.getCode());
+        entity.setStatus(FileStatusEnum.READY.getCode());
+        entity.setExpireTime(unboundExpire);
+        fileMapper.insert(entity);
+        return toVo(entity);
     }
 
     /**
@@ -146,6 +192,18 @@ public class DatabusFileServiceImpl implements IDatabusFileService {
             throw new ServiceException("文件不可用：" + id);
         }
         return row;
+    }
+
+    @Override
+    public void claimOwner(Long id, Long userId) {
+        if (id == null || userId == null) {
+            return;
+        }
+        fileMapper.update(null, Wrappers.<DatabusFile>lambdaUpdate()
+            .eq(DatabusFile::getId, id)
+            .and(wrapper -> wrapper.isNull(DatabusFile::getCreateBy)
+                .or().eq(DatabusFile::getCreateBy, SYSTEM_USER_ID))
+            .set(DatabusFile::getCreateBy, userId));
     }
 
     @Override

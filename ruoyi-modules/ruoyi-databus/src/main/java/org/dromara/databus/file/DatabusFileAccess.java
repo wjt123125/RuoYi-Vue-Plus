@@ -1,6 +1,5 @@
 package org.dromara.databus.file;
 
-import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.databus.config.properties.DatabusFileProperties;
 import org.dromara.databus.context.DatabusContext;
@@ -34,7 +33,6 @@ import java.util.Set;
  *
  * @author databus
  */
-@Slf4j
 public class DatabusFileAccess {
 
     /**

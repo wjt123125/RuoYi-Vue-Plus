@@ -1,6 +1,5 @@
 package org.dromara.databus.agent.tool;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.databus.agent.run.AgentRunContext;
 import org.dromara.databus.domain.DatabusAgentAttachment;
@@ -51,7 +50,7 @@ class AgentChainRunFileSupportTest {
 
     @BeforeEach
     void setUp() {
-        support = new AgentChainRunFileSupport(attachmentMapper, fileService, new ObjectMapper());
+        support = new AgentChainRunFileSupport(attachmentMapper, fileService);
         context = new AgentRunContext("run-1", "conv-1", 7L, List.of(), 1);
     }
 

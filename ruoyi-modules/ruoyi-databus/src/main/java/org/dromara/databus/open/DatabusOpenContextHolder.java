@@ -16,10 +16,6 @@ public final class DatabusOpenContextHolder {
         HOLDER.set(context);
     }
 
-    public static DatabusOpenContext get() {
-        return HOLDER.get();
-    }
-
     /**
      * 取上下文，缺失时按未鉴权处理。
      */

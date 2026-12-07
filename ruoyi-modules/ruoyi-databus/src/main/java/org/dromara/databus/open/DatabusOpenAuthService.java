@@ -92,26 +92,11 @@ public class DatabusOpenAuthService {
         }
         touchKey(key.getId());
         return new DatabusOpenContext(
-            null,
             app.getId(),
-            app.getAppCode(),
             key.getId(),
             parseSet(app.getScopes()),
-            parseSet(app.getAllowedChains()),
-            app.getAuthType(),
-            app.getTenantId(),
-            parts.secret()
+            parseSet(app.getAllowedChains())
         );
-    }
-
-    /**
-     * 判断是否属于 HMAC 鉴权（供过滤器决定需要哪些头）。
-     *
-     * @param context 调用上下文
-     * @return 是否 HMAC
-     */
-    public boolean isHmac(DatabusOpenContext context) {
-        return context != null && "HMAC".equalsIgnoreCase(context.authType());
     }
 
     private String resolveToken(String authorization) {

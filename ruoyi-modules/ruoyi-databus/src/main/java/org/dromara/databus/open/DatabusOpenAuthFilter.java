@@ -81,8 +81,6 @@ public class DatabusOpenAuthFilter extends OncePerRequestFilter {
                 request.getHeader("X-Signature"),
                 clientIp(request)
             );
-            context = new DatabusOpenContext(requestId, context.appId(), context.appCode(), context.keyId(),
-                context.scopes(), context.allowedChains(), context.authType(), context.tenantId(), context.secret());
             DatabusOpenContextHolder.set(context);
             chain.doFilter(effectiveRequest, response);
         } catch (OpenApiException e) {

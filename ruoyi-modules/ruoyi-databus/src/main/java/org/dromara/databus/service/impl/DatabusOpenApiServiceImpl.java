@@ -30,7 +30,6 @@ import org.dromara.databus.service.IDatabusFileService.FileContent;
 import org.dromara.databus.service.IDatabusOpenApiService;
 import org.redisson.api.RBucket;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -201,32 +200,28 @@ public class DatabusOpenApiServiceImpl implements IDatabusOpenApiService {
     }
 
     private void submitAsync(String taskId, String chainCode, Map<String, Object> input, RBucket<String> idemBucket) {
-        try {
-            openExecutor.execute(() -> {
-                try {
-                    OpenExecuteVo result = doExecute(chainCode, input);
-                    result.setTaskId(taskId);
-                    saveResult(TASK_KEY_PREFIX + taskId, result);
-                    if (idemBucket != null) {
-                        idemBucket.set(toJson(result), RESULT_TTL);
-                    }
-                } catch (Exception e) {
-                    log.error("[databus-open] 异步执行失败 taskId={} chain={}", taskId, chainCode, e);
-                    OpenExecuteVo failed = new OpenExecuteVo();
-                    failed.setTaskId(taskId);
-                    failed.setChainCode(chainCode);
-                    failed.setStatus("FAILED");
-                    failed.setSuccess(false);
-                    failed.setError(e.getMessage());
-                    saveResult(TASK_KEY_PREFIX + taskId, failed);
-                    if (idemBucket != null) {
-                        idemBucket.set(toJson(failed), RESULT_TTL);
-                    }
+        openExecutor.execute(() -> {
+            try {
+                OpenExecuteVo result = doExecute(chainCode, input);
+                result.setTaskId(taskId);
+                saveResult(TASK_KEY_PREFIX + taskId, result);
+                if (idemBucket != null) {
+                    idemBucket.set(toJson(result), RESULT_TTL);
                 }
-            });
-        } catch (TaskRejectedException e) {
-            throw new OpenApiException(429, "当前执行任务过多，请稍后再试");
-        }
+            } catch (Exception e) {
+                log.error("[databus-open] 异步执行失败 taskId={} chain={}", taskId, chainCode, e);
+                OpenExecuteVo failed = new OpenExecuteVo();
+                failed.setTaskId(taskId);
+                failed.setChainCode(chainCode);
+                failed.setStatus("FAILED");
+                failed.setSuccess(false);
+                failed.setError(e.getMessage());
+                saveResult(TASK_KEY_PREFIX + taskId, failed);
+                if (idemBucket != null) {
+                    idemBucket.set(toJson(failed), RESULT_TTL);
+                }
+            }
+        });
     }
 
     private OpenExecuteVo doExecute(String chainCode, Map<String, Object> input) {

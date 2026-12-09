@@ -34,10 +34,12 @@ import java.util.UUID;
 import static org.dromara.databus.constant.AgentConstants.MAX_CARD_OPTIONS;
 import static org.dromara.databus.constant.AgentConstants.MAX_PAGE_SIZE;
 import static org.dromara.databus.constant.AgentConstants.PERMISSION_ADD;
+import static org.dromara.databus.constant.AgentConstants.PERMISSION_EXECUTION_QUERY;
 import static org.dromara.databus.constant.AgentConstants.PERMISSION_RUN;
 import static org.dromara.databus.constant.AgentConstants.PERMISSION_WRITE;
 import static org.dromara.databus.constant.AgentConstants.TOOL_ASK_USER;
 import static org.dromara.databus.constant.AgentConstants.TOOL_ATTACHMENT_READ;
+import static org.dromara.databus.constant.AgentConstants.TOOL_EXECUTION_RECORD_READ;
 import static org.dromara.databus.constant.AgentConstants.TOOL_CHAIN_DRAFT_SAVE;
 import static org.dromara.databus.constant.AgentConstants.TOOL_CHAIN_GET;
 import static org.dromara.databus.constant.AgentConstants.TOOL_CHAIN_RUN;
@@ -81,6 +83,7 @@ public class DatabusAgentTools {
     private final AgentToolDispatcher toolExecution;
     private final AgentQueryToolSupport searchSupport;
     private final DatabusAgentAttachmentToolSupport attachmentSupport;
+    private final AgentExecutionRecordToolSupport executionRecordSupport;
     private final AgentChainDraftToolSupport chainDraftSupport;
     private final AgentChainRunToolSupport chainRunSupport;
     private final AgentComponentDraftToolSupport componentDraftSupport;
@@ -130,6 +133,32 @@ public class DatabusAgentTools {
         args.put("query", query);
         return toolExecution.execute(TOOL_ATTACHMENT_READ, args,
             ctx -> attachmentSupport.doAttachmentRead(ctx, attachmentId, query));
+    }
+
+    /**
+     * 读取一条链路执行记录（只读）。
+     *
+     * @param executionId 执行记录 id
+     * @param nodeId      节点记录 id，为空时回总账与节点摘要
+     * @return JSON 结果
+     */
+    @AgentToolStep(title = "读取执行记录", target = "executionId")
+    @Tool(name = TOOL_EXECUTION_RECORD_READ, description = "读取一条链路执行记录（只读）。"
+        + "不传 nodeId 返回总账摘要（执行级入参 input、出参 output、状态、耗时、错误）、节点摘要清单与文件清单；"
+        + "传 nodeId 返回该节点的入参、出参与错误片段。"
+        + "排查「这次为什么失败」先不带 nodeId 看哪个节点失败，再按该节点 id 取片段，不要一次索要全量数据树。"
+        + "注意：执行级入参/出参任何日志档位都有；节点级入参/出参快照只有 FULL 档才有，"
+        + "BASIC 档 nodes 仍会返回但节点 input/output 为空，这不代表整条记录没有入参出参。"
+        + "入参、出参与错误信息均已脱敏，并按上限裁剪，超出会标注「已截断」。"
+        + "需要执行记录查询权限，无权限会被直接拒绝。身份由服务端会话绑定，不要传 userId 之类的身份参数。")
+    public String executionRecordRead(
+        @ToolParam(description = "执行记录 id") Long executionId,
+        @ToolParam(description = "节点记录 id，取总账摘要里 nodes[].id；不传返回摘要", required = false) Long nodeId) {
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("executionId", executionId);
+        args.put("nodeId", nodeId);
+        return toolExecution.execute(TOOL_EXECUTION_RECORD_READ, args, PERMISSION_EXECUTION_QUERY,
+            ctx -> executionRecordSupport.doExecutionRecordRead(executionId, nodeId));
     }
 
     /**

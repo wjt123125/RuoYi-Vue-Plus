@@ -81,19 +81,21 @@ public interface IDatabusAgentRunService {
     /**
      * 列出当前用户的会话摘要（置顶优先，其次按最近活跃倒序）。
      *
-     * @param limit 条数上限，空取默认 50，最多 100
+     * @param conversationType 会话类型筛选（AI / RECORD），空则混排
+     * @param limit            条数上限，空取默认 50，最多 100
      * @return 会话摘要列表
      */
-    List<AgentConversationVo> listConversations(Integer limit);
+    List<AgentConversationVo> listConversations(String conversationType, Integer limit);
 
     /**
      * 搜当前用户的会话：命中自定义标题、任一轮问句、任一条消息内容即算命中。
      *
-     * @param keyword 关键字，空则返回空列表
-     * @param limit   条数上限，空取默认 50，最多 100
+     * @param keyword          关键字，空则返回空列表
+     * @param conversationType 会话类型筛选（AI / RECORD），空则混排
+     * @param limit            条数上限，空取默认 50，最多 100
      * @return 命中的会话摘要
      */
-    List<AgentConversationVo> searchConversations(String keyword, Integer limit);
+    List<AgentConversationVo> searchConversations(String keyword, String conversationType, Integer limit);
 
     /**
      * 重命名会话：写 / 覆盖 meta 的自定义标题。

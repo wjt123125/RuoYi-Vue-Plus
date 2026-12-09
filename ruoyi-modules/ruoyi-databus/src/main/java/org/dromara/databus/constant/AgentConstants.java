@@ -194,6 +194,11 @@ public final class AgentConstants {
      */
     public static final String TOOL_ATTACHMENT_READ = "databus_attachment_read";
 
+    /**
+     * 读取一条链路执行记录（总账与节点摘要 / 单节点片段）
+     */
+    public static final String TOOL_EXECUTION_RECORD_READ = "databus_execution_record_read";
+
     /* ---------------- 权限码 ---------------- */
 
     /**
@@ -220,6 +225,11 @@ public final class AgentConstants {
      * 试跑工具权限点
      */
     public static final String PERMISSION_RUN = "databus:editor:run";
+
+    /**
+     * 执行记录查询权限点（读取执行记录工具复用）
+     */
+    public static final String PERMISSION_EXECUTION_QUERY = "databus:execution:query";
 
     /* ---------------- 工具回执错误码 ---------------- */
 

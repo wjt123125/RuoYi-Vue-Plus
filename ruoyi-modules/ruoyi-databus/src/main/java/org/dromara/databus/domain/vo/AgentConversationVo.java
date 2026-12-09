@@ -55,4 +55,19 @@ public class AgentConversationVo implements Serializable {
      */
     private Long workspaceId;
 
+    /**
+     * 会话类型：AI=普通 AI 会话；RECORD=绑定业务对象的记录会话
+     */
+    private String conversationType;
+
+    /**
+     * 绑定类型（如 EXECUTION_RECORD）；空=普通 AI 会话
+     */
+    private String bindType;
+
+    /**
+     * 绑定对象 id（如执行记录 id）
+     */
+    private String bindId;
+
 }

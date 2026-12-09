@@ -58,21 +58,41 @@ public interface DatabusAgentRunMapper extends BaseMapperPlus<DatabusAgentRun, A
      * @param limit  条数上限
      * @return 会话摘要，按置顶 + 最近活跃倒序
      */
-    @Select("select g.conversation_id,"
+    @Select("<script>"
+        + "select g.conversation_id,"
         + " m.title,"
         + " g.last_time, g.running, g.run_count,"
-        + " (case when m.pinned = '1' then 1 else 0 end) as pinned, m.workspace_id"
-        + " from (select user_id, conversation_id, max(create_time) as last_time,"
-        + "     max(status = 'RUNNING') as running, count(*) as run_count"
-        + "   from databus_agent_run"
-        + "   where user_id = #{userId} and conversation_id is not null"
-        + "     and status <> 'SUPERSEDED' and del_flag = '0'"
-        + "   group by user_id, conversation_id) g"
+        + " (case when m.pinned = '1' then 1 else 0 end) as pinned, m.workspace_id,"
+        + " (case when m.bind_type is null then 'AI' else 'RECORD' end) as conversation_type,"
+        + " m.bind_type, m.bind_id"
+        + " from ("
+        + "   select user_id, conversation_id, max(last_time) as last_time,"
+        + "     max(running) as running, max(run_count) as run_count"
+        + "   from ("
+        + "     select user_id, conversation_id, max(create_time) as last_time,"
+        + "       max(status = 'RUNNING') as running, count(*) as run_count"
+        + "     from databus_agent_run"
+        + "     where user_id = #{userId} and conversation_id is not null"
+        + "       and status != 'SUPERSEDED' and del_flag = '0'"
+        + "     group by user_id, conversation_id"
+        + "     union all"
+        + "     select user_id, conversation_id, create_time as last_time, 0 as running, 0 as run_count"
+        + "     from databus_agent_conversation_meta"
+        + "     where user_id = #{userId} and bind_type is not null and del_flag = '0'"
+        + "   ) u"
+        + "   group by user_id, conversation_id"
+        + " ) g"
         + " left join databus_agent_conversation_meta m"
         + "   on m.conversation_id = g.conversation_id and m.user_id = g.user_id"
-        + " where m.id is null or m.del_flag = '0'"
-        + " order by pinned desc, g.last_time desc limit #{limit}")
-    List<AgentConversationVo> selectConversations(@Param("userId") Long userId, @Param("limit") int limit);
+        + " where (m.id is null or m.del_flag = '0')"
+        + "<if test=\"conversationType != null and conversationType != ''\">"
+        + "   and (case when m.bind_type is null then 'AI' else 'RECORD' end) = #{conversationType}"
+        + "</if>"
+        + " order by pinned desc, g.last_time desc limit #{limit}"
+        + "</script>")
+    List<AgentConversationVo> selectConversations(@Param("userId") Long userId,
+                                                  @Param("conversationType") String conversationType,
+                                                  @Param("limit") int limit);
 
     /**
      * 搜当前用户的会话：命中自定义标题、任一轮问句、任一条消息内容即算命中。
@@ -85,16 +105,30 @@ public interface DatabusAgentRunMapper extends BaseMapperPlus<DatabusAgentRun, A
      * @param limit   条数上限
      * @return 命中的会话摘要
      */
-    @Select("select g.conversation_id,"
+    @Select("<script>"
+        + "select g.conversation_id,"
         + " m.title,"
         + " g.last_time, g.running, g.run_count,"
-        + " (case when m.pinned = '1' then 1 else 0 end) as pinned, m.workspace_id"
-        + " from (select user_id, conversation_id, max(create_time) as last_time,"
-        + "     max(status = 'RUNNING') as running, count(*) as run_count"
-        + "   from databus_agent_run"
-        + "   where user_id = #{userId} and conversation_id is not null"
-        + "     and status <> 'SUPERSEDED' and del_flag = '0'"
-        + "   group by user_id, conversation_id) g"
+        + " (case when m.pinned = '1' then 1 else 0 end) as pinned, m.workspace_id,"
+        + " (case when m.bind_type is null then 'AI' else 'RECORD' end) as conversation_type,"
+        + " m.bind_type, m.bind_id"
+        + " from ("
+        + "   select user_id, conversation_id, max(last_time) as last_time,"
+        + "     max(running) as running, max(run_count) as run_count"
+        + "   from ("
+        + "     select user_id, conversation_id, max(create_time) as last_time,"
+        + "       max(status = 'RUNNING') as running, count(*) as run_count"
+        + "     from databus_agent_run"
+        + "     where user_id = #{userId} and conversation_id is not null"
+        + "       and status != 'SUPERSEDED' and del_flag = '0'"
+        + "     group by user_id, conversation_id"
+        + "     union all"
+        + "     select user_id, conversation_id, create_time as last_time, 0 as running, 0 as run_count"
+        + "     from databus_agent_conversation_meta"
+        + "     where user_id = #{userId} and bind_type is not null and del_flag = '0'"
+        + "   ) u"
+        + "   group by user_id, conversation_id"
+        + " ) g"
         + " left join databus_agent_conversation_meta m"
         + "   on m.conversation_id = g.conversation_id and m.user_id = g.user_id"
         + " where (m.id is null or m.del_flag = '0')"
@@ -106,9 +140,14 @@ public interface DatabusAgentRunMapper extends BaseMapperPlus<DatabusAgentRun, A
         + "       join databus_agent_run r4 on r4.run_id = msg.run_id"
         + "       where r4.user_id = g.user_id and r4.conversation_id = g.conversation_id"
         + "         and r4.del_flag = '0' and msg.content like concat('%', #{keyword}, '%')))"
-        + " order by pinned desc, g.last_time desc limit #{limit}")
+        + "<if test=\"conversationType != null and conversationType != ''\">"
+        + "   and (case when m.bind_type is null then 'AI' else 'RECORD' end) = #{conversationType}"
+        + "</if>"
+        + " order by pinned desc, g.last_time desc limit #{limit}"
+        + "</script>")
     List<AgentConversationVo> searchConversations(@Param("userId") Long userId,
                                                   @Param("keyword") String keyword,
+                                                  @Param("conversationType") String conversationType,
                                                   @Param("limit") int limit);
 
 }

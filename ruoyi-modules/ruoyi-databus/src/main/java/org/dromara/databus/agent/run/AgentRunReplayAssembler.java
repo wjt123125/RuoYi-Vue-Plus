@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.common.satoken.utils.LoginHelper;
+import org.dromara.databus.domain.DatabusAgentConversationMeta;
 import org.dromara.databus.domain.DatabusAgentMessage;
 import org.dromara.databus.domain.DatabusAgentRun;
 import org.dromara.databus.domain.DatabusAgentStep;
@@ -16,6 +17,7 @@ import org.dromara.databus.domain.bo.AgentSystemEventBo;
 import org.dromara.databus.domain.vo.AgentMessageVo;
 import org.dromara.databus.domain.vo.AgentRunVo;
 import org.dromara.databus.enums.AgentRunStatusEnum;
+import org.dromara.databus.enums.ConversationBindTypeEnum;
 import org.dromara.databus.mapper.DatabusAgentMessageMapper;
 import org.dromara.databus.mapper.DatabusAgentRunMapper;
 import org.dromara.databus.mapper.DatabusAgentStepMapper;
@@ -39,6 +41,7 @@ import static org.dromara.databus.constant.AgentConstants.EVENT_CARD_REPLY;
 import static org.dromara.databus.constant.AgentConstants.EVENT_ERROR;
 import static org.dromara.databus.constant.AgentConstants.EVENT_FOLLOW_UPS;
 import static org.dromara.databus.constant.AgentConstants.EVENT_SYSTEM_EVENT;
+import static org.dromara.databus.constant.AgentConstants.TOOL_EXECUTION_RECORD_READ;
 
 /**
  * 历史回放与模型上下文拼装：run / message / step 的只读查询、run 归属校验、回放 VO 补齐。
@@ -255,7 +258,7 @@ public class AgentRunReplayAssembler {
     }
 
     /**
-     * 组装本轮发给模型的内容：用户原话 → 界面事实 → 附件材料 → 会话附件清单 → 产物索引 → 上一轮线索。
+     * 组装本轮发给模型的内容：用户原话 → 界面事实 → 绑定记录 → 附件材料 → 会话附件清单 → 产物索引 → 上一轮线索。
      * <p>
      * 用户原话必须放在最前：SnailAI 会用 content 的前 16 个字作会话标题，也会在开启短期记忆后
      * 把它当「用户说过的话」回放；如果附件正文排在前面，标题和记忆都会被材料污染。
@@ -277,6 +280,10 @@ public class AgentRunReplayAssembler {
         String events = buildSystemEvents(run);
         if (StringUtils.hasText(events)) {
             appendBlock(content, "【本轮界面事实】\n" + events);
+        }
+        String binding = buildRecordBinding(run);
+        if (StringUtils.hasText(binding)) {
+            appendBlock(content, binding);
         }
         AgentSessionIndexAssembler.SessionIndex session = sessionIndexAssembler.assemble(run);
         String attachments = attachmentResolver.assemble(
@@ -305,6 +312,29 @@ public class AgentRunReplayAssembler {
             content.append("\n\n");
         }
         content.append(block);
+    }
+
+    /**
+     * 记录会话的绑定事实：模型必须知道当前会话对应哪条执行记录。
+     * <p>
+     * 记录时间线只服务界面，不参与模型上下文；若这里不注入 executionId，
+     * 用户问「这次为什么失败」时模型拿不到记录 id，只能反过来向用户索要。
+     *
+     * @param run 当前 run
+     * @return 绑定事实块；普通会话或 meta 缺失时返回 null
+     */
+    private String buildRecordBinding(DatabusAgentRun run) {
+        DatabusAgentConversationMeta meta = conversationSupport.findMetaByConversationId(run.getConversationId());
+        if (meta == null
+            || !ConversationBindTypeEnum.EXECUTION_RECORD.getCode().equals(meta.getBindType())
+            || !StringUtils.hasText(meta.getBindId())) {
+            return null;
+        }
+        String title = StringUtils.hasText(meta.getTitle()) ? "（" + meta.getTitle() + "）" : "";
+        return "【当前会话绑定的执行记录】\n用户正在查看执行记录 executionId=" + meta.getBindId() + title
+            + "；用户说「这次」「这条记录」即指它。读取明细时调用 "
+            + TOOL_EXECUTION_RECORD_READ + "（executionId=" + meta.getBindId()
+            + "），不要向用户索要记录 id。";
     }
 
     /**

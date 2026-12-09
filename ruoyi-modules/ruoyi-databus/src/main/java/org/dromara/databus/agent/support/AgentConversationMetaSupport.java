@@ -10,8 +10,11 @@ import org.dromara.databus.domain.DatabusAgentRun;
 import org.dromara.databus.domain.vo.AgentApprovalModeVo;
 import org.dromara.databus.mapper.DatabusAgentConversationMetaMapper;
 import org.dromara.databus.mapper.DatabusAgentRunMapper;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+
+import java.util.UUID;
 
 /**
  * 会话元数据：databus_agent_conversation_meta 的读写、会话归属校验与软删判定。
@@ -103,6 +106,103 @@ public class AgentConversationMetaSupport {
     }
 
     /**
+     * 确保存在一段属于该用户、绑定某业务对象的会话（执行记录会话化入口）。
+     * <p>
+     * 幂等：已有绑定行直接复用；软删过的行复位软删标记并保留历史问答，不新建。
+     * 并发下靠 uk_conv_meta_bind 唯一键兜底，撞键后重新读取已落库的一行。
+     *
+     * @param userId   归属用户
+     * @param bindType 绑定类型（见 ConversationBindTypeEnum）
+     * @param bindId   绑定对象 id
+     * @param title    默认标题，仅在已有标题为空时补写
+     * @return 会话覆盖信息行
+     */
+    public DatabusAgentConversationMeta ensureRecordConversation(Long userId, String bindType, String bindId,
+                                                                 String title) {
+        if (userId == null) {
+            throw new ServiceException("当前登录用户为空");
+        }
+        if (!StringUtils.hasText(bindType) || !StringUtils.hasText(bindId)) {
+            throw new ServiceException("会话绑定信息为空");
+        }
+        DatabusAgentConversationMeta meta = selectByBind(userId, bindType, bindId);
+        if (meta != null) {
+            // 软删后重开：恢复原会话，历史问答照常回放
+            if ("1".equals(meta.getDelFlag())) {
+                meta.setDelFlag("0");
+            }
+            // 已有标题（用户改过或首次生成过）不覆盖
+            if (!StringUtils.hasText(meta.getTitle()) && StringUtils.hasText(title)) {
+                meta.setTitle(title);
+            }
+            saveMeta(meta);
+            return meta;
+        }
+        meta = new DatabusAgentConversationMeta();
+        meta.setConversationId(UUID.randomUUID().toString());
+        meta.setUserId(userId);
+        meta.setBindType(bindType);
+        meta.setBindId(bindId);
+        meta.setTitle(title);
+        meta.setPinned("0");
+        meta.setDelFlag("0");
+        try {
+            metaMapper.insert(meta);
+            return meta;
+        } catch (DuplicateKeyException e) {
+            // 并发首次打开：另一请求已插入，重新读取即可
+            DatabusAgentConversationMeta existing = selectByBind(userId, bindType, bindId);
+            if (existing == null) {
+                throw e;
+            }
+            return existing;
+        }
+    }
+
+    /**
+     * 按会话 id 读取 meta 行（不过滤软删）。
+     *
+     * @param conversationId 会话 id
+     * @return meta 行，不存在返回 null
+     */
+    public DatabusAgentConversationMeta findMetaByConversationId(String conversationId) {
+        if (!StringUtils.hasText(conversationId)) {
+            return null;
+        }
+        return metaMapper.selectOne(Wrappers.<DatabusAgentConversationMeta>lambdaQuery()
+            .eq(DatabusAgentConversationMeta::getConversationId, conversationId));
+    }
+
+    /**
+     * 校验会话归属当前用户并返回会话 meta（记录会话无 run 也能通过）。
+     *
+     * @param conversationId 会话 id
+     * @return meta 行
+     */
+    public DatabusAgentConversationMeta requireOwnedMeta(String conversationId) {
+        Long userId = requireOwnedConversation(conversationId);
+        DatabusAgentConversationMeta meta = findMetaByConversationId(conversationId);
+        if (meta == null) {
+            throw new ServiceException("会话不存在");
+        }
+        if (!userId.equals(meta.getUserId())) {
+            throw new ServiceException("无权访问该会话");
+        }
+        return meta;
+    }
+
+    /**
+     * 按用户 + 绑定定位会话 meta（不过滤软删，供恢复用）。
+     */
+    private DatabusAgentConversationMeta selectByBind(Long userId, String bindType, String bindId) {
+        return metaMapper.selectOne(Wrappers.<DatabusAgentConversationMeta>lambdaQuery()
+            .eq(DatabusAgentConversationMeta::getUserId, userId)
+            .eq(DatabusAgentConversationMeta::getBindType, bindType)
+            .eq(DatabusAgentConversationMeta::getBindId, bindId)
+            .last("limit 1"));
+    }
+
+    /**
      * 取会话的覆盖信息行，没有就构造一行待插入的（pinned / del_flag 给默认值）。
      * <p>
      * 不过滤 del_flag：软删过的会话再被操作时要找回同一行改写，否则会撞 conversation_id 唯一键。
@@ -156,7 +256,10 @@ public class AgentConversationMetaSupport {
     }
 
     /**
-     * 校验会话归属当前用户（会话由 run 聚合而成，有 run 才算存在），返回当前用户 id。
+     * 校验会话归属当前用户，返回当前用户 id。
+     * <p>
+     * 普通 AI 会话由 run 聚合而成，有 run 才算存在；记录会话可能还没有任何 run，
+     * 此时以「本人 + 绑定非空」的 meta 行作为归属依据。
      *
      * @param conversationId 会话 id
      * @return 当前用户 id
@@ -172,7 +275,14 @@ public class AgentConversationMetaSupport {
         Long count = runMapper.selectCount(Wrappers.<DatabusAgentRun>lambdaQuery()
             .eq(DatabusAgentRun::getUserId, userId)
             .eq(DatabusAgentRun::getConversationId, conversationId));
-        if (count == null || count == 0) {
+        if (count != null && count > 0) {
+            return userId;
+        }
+        Long boundCount = metaMapper.selectCount(Wrappers.<DatabusAgentConversationMeta>lambdaQuery()
+            .eq(DatabusAgentConversationMeta::getUserId, userId)
+            .eq(DatabusAgentConversationMeta::getConversationId, conversationId)
+            .isNotNull(DatabusAgentConversationMeta::getBindType));
+        if (boundCount == null || boundCount == 0) {
             throw new ServiceException("无权访问该会话");
         }
         return userId;

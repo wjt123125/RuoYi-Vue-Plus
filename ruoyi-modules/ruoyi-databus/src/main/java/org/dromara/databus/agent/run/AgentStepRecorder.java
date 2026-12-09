@@ -2,13 +2,12 @@ package org.dromara.databus.agent.run;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.dromara.databus.agent.support.SensitiveMasker;
 import org.dromara.databus.domain.DatabusAgentStep;
 import org.dromara.databus.mapper.DatabusAgentRunMapper;
 import org.dromara.databus.mapper.DatabusAgentStepMapper;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
-
-import java.util.regex.Pattern;
 
 /**
  * 工具调用审计统一入口（方案 §十五 守卫 ⑦）。
@@ -22,12 +21,6 @@ import java.util.regex.Pattern;
 @Component
 @RequiredArgsConstructor
 public class AgentStepRecorder {
-
-    /**
-     * 出库脱敏：仅遮蔽键名明确的凭据字段，避免把库里的密码 / token 写进审计。
-     */
-    private static final Pattern SECRET_FIELD = Pattern.compile(
-        "(?i)\"(password|passwd|pwd|token|secret|api_?key|access_?key|secret_?key|credentials?)\"\\s*:\\s*\"[^\"]*\"");
 
     /**
      * 工具入参落库截断长度
@@ -131,10 +124,7 @@ public class AgentStepRecorder {
     }
 
     private static String sanitize(String text) {
-        if (text == null || text.isEmpty()) {
-            return text;
-        }
-        return SECRET_FIELD.matcher(text).replaceAll("\"$1\":\"***\"");
+        return SensitiveMasker.mask(text);
     }
 
     private static String truncate(String text, int maxLen) {

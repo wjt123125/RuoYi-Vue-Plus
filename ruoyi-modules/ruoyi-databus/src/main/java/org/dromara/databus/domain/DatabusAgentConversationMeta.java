@@ -54,6 +54,16 @@ public class DatabusAgentConversationMeta implements Serializable {
     private String title;
 
     /**
+     * 绑定类型：EXECUTION_RECORD=执行记录会话；空=普通 AI 会话
+     */
+    private String bindType;
+
+    /**
+     * 绑定对象 id（如执行记录 id），与 bindType 共同定位一段记录会话
+     */
+    private String bindId;
+
+    /**
      * 置顶（0否 1是）
      */
     private String pinned;

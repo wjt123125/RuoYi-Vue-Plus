@@ -157,6 +157,25 @@ public class AgentTitleFollowUpGenerator {
     }
 
     /**
+     * 同步生成建议问题（记录会话开场用），失败返回空列表。
+     * <p>
+     * 与 run 的追问不同：这里没有 run 可挂、也没有 SSE 可推，调用方拿到列表自行缓存与展示。
+     *
+     * @param question 用户问题（记录会话里是执行概述）
+     * @param report   助手回答（记录会话里是入参 / 出参 / 错误摘要）
+     * @param openId   SnailAI 用户标识
+     * @return 建议问题，未配置或调用失败时为空
+     */
+    public List<String> suggestFollowUps(String question, String report, String openId) {
+        if (!available(openId) || !properties.isFollowUpsEnabled()) {
+            return List.of();
+        }
+        Map<String, Object> payload = call(TASK_FOLLOW_UP_QUESTIONS,
+            buildPrompt(TASK_FOLLOW_UP_QUESTIONS, question, report), openId, "record");
+        return payload == null ? List.of() : normalizeFollowUps(payload.get("followUps"));
+    }
+
+    /**
      * 判定任务 → 拼极小上下文 → 调 9002 → 解析 JSON → 落标题与建议。
      *
      * @param run    任务

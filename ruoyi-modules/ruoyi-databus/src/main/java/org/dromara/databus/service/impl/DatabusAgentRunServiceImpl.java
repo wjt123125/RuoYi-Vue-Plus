@@ -546,7 +546,7 @@ public class DatabusAgentRunServiceImpl implements IDatabusAgentRunService {
     }
 
     @Override
-    public List<AgentConversationVo> listConversations(Integer limit) {
+    public List<AgentConversationVo> listConversations(String conversationType, Integer limit) {
         Long userId = LoginHelper.getUserId();
         if (userId == null) {
             throw new ServiceException("当前登录用户为空");
@@ -554,12 +554,11 @@ public class DatabusAgentRunServiceImpl implements IDatabusAgentRunService {
         int size = limit == null || limit <= 0
             ? DEFAULT_CONVERSATION_LIMIT
             : Math.min(limit, MAX_CONVERSATION_LIMIT);
-        List<AgentConversationVo> conversations = runMapper.selectConversations(userId, size);
-        return conversations;
+        return runMapper.selectConversations(userId, normalizeConversationType(conversationType), size);
     }
 
     @Override
-    public List<AgentConversationVo> searchConversations(String keyword, Integer limit) {
+    public List<AgentConversationVo> searchConversations(String keyword, String conversationType, Integer limit) {
         if (!StringUtils.hasText(keyword)) {
             return List.of();
         }
@@ -570,8 +569,19 @@ public class DatabusAgentRunServiceImpl implements IDatabusAgentRunService {
         int size = limit == null || limit <= 0
             ? DEFAULT_CONVERSATION_LIMIT
             : Math.min(limit, MAX_CONVERSATION_LIMIT);
-        List<AgentConversationVo> conversations = runMapper.searchConversations(userId, keyword.trim(), size);
-        return conversations;
+        return runMapper.searchConversations(userId, keyword.trim(),
+            normalizeConversationType(conversationType), size);
+    }
+
+    /**
+     * 会话类型筛选归一：只认 AI / RECORD，其余（含空）按混排处理。
+     */
+    private String normalizeConversationType(String conversationType) {
+        if (!StringUtils.hasText(conversationType)) {
+            return null;
+        }
+        String type = conversationType.trim().toUpperCase();
+        return "AI".equals(type) || "RECORD".equals(type) ? type : null;
     }
 
     @Override

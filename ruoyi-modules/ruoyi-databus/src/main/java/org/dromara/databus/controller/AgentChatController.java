@@ -117,27 +117,31 @@ public class AgentChatController extends BaseController {
     /**
      * 列出当前用户的会话（按最近活跃倒序），供工作区左侧历史栏使用。
      *
-     * @param limit 条数上限，默认 50，最多 100
+     * @param conversationType 会话类型筛选（AI / RECORD），空则混排
+     * @param limit            条数上限，默认 50，最多 100
      * @return 会话摘要列表
      */
     @GetMapping("/conversations")
     public R<List<AgentConversationVo>> conversations(
+        @RequestParam(required = false) String conversationType,
         @RequestParam(required = false, defaultValue = "50") Integer limit) {
-        return R.ok(agentRunService.listConversations(limit));
+        return R.ok(agentRunService.listConversations(conversationType, limit));
     }
 
     /**
      * 搜当前用户的会话（标题 + 问句 + 消息内容模糊匹配）。
      *
-     * @param keyword 关键字
-     * @param limit   条数上限，默认 50，最多 100
+     * @param keyword          关键字
+     * @param conversationType 会话类型筛选（AI / RECORD），空则混排
+     * @param limit            条数上限，默认 50，最多 100
      * @return 命中的会话摘要
      */
     @GetMapping("/conversations/search")
     public R<List<AgentConversationVo>> searchConversations(
         @RequestParam @NotBlank String keyword,
+        @RequestParam(required = false) String conversationType,
         @RequestParam(required = false, defaultValue = "50") Integer limit) {
-        return R.ok(agentRunService.searchConversations(keyword, limit));
+        return R.ok(agentRunService.searchConversations(keyword, conversationType, limit));
     }
 
     /**

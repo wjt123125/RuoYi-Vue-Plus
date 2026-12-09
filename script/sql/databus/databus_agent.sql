@@ -105,6 +105,8 @@ create table if not exists databus_agent_conversation_meta (
     conversation_id varchar(64)  not null                comment '会话 id（与 databus_agent_run.conversation_id 对应）',
     user_id         bigint(20)   not null                comment '归属用户',
     workspace_id    bigint(20)   default null            comment '工作区 id；空=默认工作区',
+    bind_type       varchar(32)  default null            comment '绑定类型：EXECUTION_RECORD=执行记录会话；空=普通 AI 会话',
+    bind_id         varchar(64)  default null            comment '绑定对象 id（如执行记录 id）；与 bind_type 共同定位一段记录会话',
     title           varchar(64)  default null            comment '会话标题：自动生成或用户改名；null=未命名，写入后不再覆盖',
     pinned          char(1)      default '0'             comment '置顶（0否 1是）',
     del_flag        char(1)      default '0'             comment '软删标志（0存在 1删除）',
@@ -112,8 +114,10 @@ create table if not exists databus_agent_conversation_meta (
     update_time     datetime     default null            comment '更新时间',
     primary key (id),
     unique key uk_conv_meta_conv (conversation_id),
-    key idx_conv_meta_user (user_id, del_flag)
-) engine=innodb comment = 'AI agent 会话覆盖信息（标题/置顶/软删/工作区）';
+    key idx_conv_meta_user (user_id, del_flag),
+    unique key uk_conv_meta_bind (user_id, bind_type, bind_id),
+    key idx_conv_meta_bind (bind_type, bind_id)
+) engine=innodb comment = 'AI agent 会话覆盖信息（标题/置顶/软删/工作区/绑定）';
 
 -- 会话级操作审批模式（阶段六）：一个会话一行，未落行按 MANUAL 处理。
 -- 不并入 databus_agent_conversation_meta：审批模式是「本次会话怎么执行」的运行策略，
@@ -139,3 +143,14 @@ create table if not exists databus_agent_approval_setting (
 -- 回滚：UPDATE sai_agent SET memory_enabled = 0, short_term_memory_size = 20 WHERE id = 9001;
 -- ----------------------------
 UPDATE sai_agent SET memory_enabled = 1, short_term_memory_size = 30 WHERE id = 9001;
+
+-- ----------------------------
+-- 存量库升级（执行记录会话化）：已有库不重建表时，手工执行下列语句。
+-- 全新库上面 create table 已含这些列，无需再执行。
+-- 两列可空，存量会话行留空即普通 AI 会话，不受唯一键影响（MySQL 唯一键允许多个 NULL）。
+-- ----------------------------
+-- alter table databus_agent_conversation_meta
+--     add column bind_type varchar(32) default null comment '绑定类型：EXECUTION_RECORD=执行记录会话；空=普通 AI 会话' after workspace_id,
+--     add column bind_id   varchar(64) default null comment '绑定对象 id（如执行记录 id）；与 bind_type 共同定位一段记录会话' after bind_type,
+--     add unique key uk_conv_meta_bind (user_id, bind_type, bind_id),
+--     add key idx_conv_meta_bind (bind_type, bind_id);

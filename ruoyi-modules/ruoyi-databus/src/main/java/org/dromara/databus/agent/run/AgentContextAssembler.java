@@ -36,17 +36,19 @@ public final class AgentContextAssembler {
      */
     private static final int BLOCK_LIMIT = 20000;
 
-    private static final Map<String, String> TYPE_NAMES = Map.of(
-        "terminal-run", "运行日志",
-        "preview-run", "试跑结果",
-        "preview-result", "试跑结果明细",
-        "compile-error", "编译报错",
-        "chain", "链路",
-        "component", "组件",
-        "chat", "会话消息",
-        "image", "图片",
-        "document", "文档",
-        "pasted-text", "粘贴文本"
+    private static final Map<String, String> TYPE_NAMES = Map.ofEntries(
+        Map.entry("terminal-run", "运行日志"),
+        Map.entry("preview-run", "试跑结果"),
+        Map.entry("preview-result", "试跑结果明细"),
+        Map.entry("compile-error", "编译报错"),
+        Map.entry("chain", "链路"),
+        Map.entry("component", "组件"),
+        Map.entry("connector", "连接器"),
+        Map.entry("execution-record", "执行记录"),
+        Map.entry("chat", "会话消息"),
+        Map.entry("image", "图片"),
+        Map.entry("document", "文档"),
+        Map.entry("pasted-text", "粘贴文本")
     );
 
     private AgentContextAssembler() {

@@ -12,11 +12,14 @@ import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.domain.PageResult;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.databus.domain.DatabusOpenApp;
+import org.dromara.databus.domain.DatabusOpenAudit;
 import org.dromara.databus.domain.DatabusOpenKey;
 import org.dromara.databus.domain.bo.OpenAppBo;
 import org.dromara.databus.domain.vo.OpenAppVo;
+import org.dromara.databus.domain.vo.OpenAuditVo;
 import org.dromara.databus.domain.vo.OpenKeyVo;
 import org.dromara.databus.mapper.DatabusOpenAppMapper;
+import org.dromara.databus.mapper.DatabusOpenAuditMapper;
 import org.dromara.databus.mapper.DatabusOpenKeyMapper;
 import org.dromara.databus.service.IDatabusOpenAppService;
 import org.springframework.stereotype.Service;
@@ -37,6 +40,8 @@ public class DatabusOpenAppServiceImpl implements IDatabusOpenAppService {
     private final DatabusOpenAppMapper appMapper;
 
     private final DatabusOpenKeyMapper keyMapper;
+
+    private final DatabusOpenAuditMapper auditMapper;
 
     @Override
     public PageResult<OpenAppVo> queryPageList(OpenAppBo bo, PageQuery pageQuery) {
@@ -132,6 +137,17 @@ public class DatabusOpenAppServiceImpl implements IDatabusOpenAppService {
             .set(DatabusOpenKey::getStatus, "1"));
     }
 
+    @Override
+    public PageResult<OpenAuditVo> queryAuditPage(Long appId, String method, Integer status, PageQuery pageQuery) {
+        LambdaQueryWrapper<DatabusOpenAudit> wrapper = Wrappers.<DatabusOpenAudit>lambdaQuery()
+            .eq(appId != null, DatabusOpenAudit::getAppId, appId)
+            .eq(StrUtil.isNotBlank(method), DatabusOpenAudit::getMethod, method)
+            .eq(status != null, DatabusOpenAudit::getStatus, status)
+            .orderByDesc(DatabusOpenAudit::getCreateTime);
+        Page<DatabusOpenAudit> page = auditMapper.selectPage(pageQuery.build(), wrapper);
+        return PageResult.build(page.getRecords().stream().map(this::toAuditVo).toList(), page.getTotal());
+    }
+
     private DatabusOpenApp requireApp(Long id) {
         DatabusOpenApp app = id == null ? null : appMapper.selectById(id);
         if (app == null) {
@@ -173,6 +189,22 @@ public class DatabusOpenAppServiceImpl implements IDatabusOpenAppService {
         vo.setAuthType(app.getAuthType());
         vo.setStatus(app.getStatus());
         vo.setRemark(app.getRemark());
+        return vo;
+    }
+
+    private OpenAuditVo toAuditVo(DatabusOpenAudit audit) {
+        OpenAuditVo vo = new OpenAuditVo();
+        vo.setId(audit.getId());
+        vo.setRequestId(audit.getRequestId());
+        vo.setAppId(audit.getAppId());
+        vo.setKeyId(audit.getKeyId());
+        vo.setMethod(audit.getMethod());
+        vo.setPath(audit.getPath());
+        vo.setStatus(audit.getStatus());
+        vo.setLatency(audit.getLatency());
+        vo.setIp(audit.getIp());
+        vo.setErrorMsg(audit.getErrorMsg());
+        vo.setCreateTime(audit.getCreateTime());
         return vo;
     }
 

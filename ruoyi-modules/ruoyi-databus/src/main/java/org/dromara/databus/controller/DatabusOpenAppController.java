@@ -9,6 +9,7 @@ import org.dromara.common.core.domain.R;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.databus.domain.bo.OpenAppBo;
 import org.dromara.databus.domain.vo.OpenAppVo;
+import org.dromara.databus.domain.vo.OpenAuditVo;
 import org.dromara.databus.domain.vo.OpenKeyVo;
 import org.dromara.databus.service.IDatabusOpenAppService;
 import org.springframework.validation.annotation.Validated;
@@ -121,6 +122,18 @@ public class DatabusOpenAppController {
     public R<Void> revokeKey(@PathVariable Long keyId) {
         openAppService.revokeKey(keyId);
         return R.ok();
+    }
+
+    /**
+     * 分页查询调用审计（只读）。
+     */
+    @SaCheckPermission("databus:open:list")
+    @GetMapping("/audits")
+    public R<PageResult<OpenAuditVo>> audits(@RequestParam(required = false) Long appId,
+                                             @RequestParam(required = false) String method,
+                                             @RequestParam(required = false) Integer status,
+                                             PageQuery pageQuery) {
+        return R.ok(openAppService.queryAuditPage(appId, method, status, pageQuery));
     }
 
     private LocalDateTime parseExpiresAt(String value) {

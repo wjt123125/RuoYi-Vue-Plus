@@ -4,6 +4,7 @@ import org.dromara.common.core.domain.PageResult;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.databus.domain.bo.OpenAppBo;
 import org.dromara.databus.domain.vo.OpenAppVo;
+import org.dromara.databus.domain.vo.OpenAuditVo;
 import org.dromara.databus.domain.vo.OpenKeyVo;
 
 import java.time.LocalDateTime;
@@ -78,5 +79,16 @@ public interface IDatabusOpenAppService {
      * @param keyId 密钥 id
      */
     void revokeKey(Long keyId);
+
+    /**
+     * 分页查询调用审计（只读）。
+     *
+     * @param appId     应用 id，可空表示全部
+     * @param method    HTTP 方法，可空
+     * @param status    HTTP 状态码，可空
+     * @param pageQuery 分页
+     * @return 审计分页结果
+     */
+    PageResult<OpenAuditVo> queryAuditPage(Long appId, String method, Integer status, PageQuery pageQuery);
 
 }

@@ -1,9 +1,12 @@
 -- =============================================================
--- 数据总线对外开放：应用、密钥、审计
--- 幂等脚本，可重复执行
+-- 数据总线对外开放：应用、密钥、审计（菜单权限点由 databus_menu.sql 统一下发）
+-- 重建式脚本：先 DROP / DELETE 再 CREATE / INSERT，可反复执行，结果只取决于本文件
+-- 注意：每执行一次都会清空 databus_open_app / databus_open_key / databus_open_audit，
+--       已签发的密钥会全部失效，生产环境别随手重跑
 -- =============================================================
 
-CREATE TABLE IF NOT EXISTS `databus_open_app` (
+DROP TABLE IF EXISTS `databus_open_app`;
+CREATE TABLE `databus_open_app` (
   `id` bigint NOT NULL COMMENT '主键',
   `app_code` varchar(64) NOT NULL COMMENT '应用编码（对外唯一）',
   `app_name` varchar(128) NOT NULL COMMENT '应用名称',
@@ -25,7 +28,8 @@ CREATE TABLE IF NOT EXISTS `databus_open_app` (
   UNIQUE KEY `uk_open_app_code` (`app_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据总线开放应用';
 
-CREATE TABLE IF NOT EXISTS `databus_open_key` (
+DROP TABLE IF EXISTS `databus_open_key`;
+CREATE TABLE `databus_open_key` (
   `id` bigint NOT NULL COMMENT '主键，同时作为密钥 id',
   `app_id` bigint NOT NULL COMMENT '所属应用',
   `key_prefix` varchar(64) NOT NULL COMMENT '密钥前缀（展示用 dbk_<id>）',
@@ -46,7 +50,8 @@ CREATE TABLE IF NOT EXISTS `databus_open_key` (
   KEY `idx_open_key_prefix` (`key_prefix`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据总线开放密钥';
 
-CREATE TABLE IF NOT EXISTS `databus_open_audit` (
+DROP TABLE IF EXISTS `databus_open_audit`;
+CREATE TABLE `databus_open_audit` (
   `id` bigint NOT NULL COMMENT '主键',
   `request_id` varchar(64) NOT NULL COMMENT '请求 id',
   `app_id` bigint DEFAULT NULL COMMENT '应用 id',
@@ -68,23 +73,15 @@ CREATE TABLE IF NOT EXISTS `databus_open_audit` (
   KEY `idx_open_audit_request` (`request_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据总线开放接口审计';
 
--- 权限点（菜单由管理员按需挂载；超管默认放行）
-INSERT INTO `sys_menu` (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query_param`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_dept`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-SELECT 20700, '开放应用', 0, 90, 'open-app', NULL, NULL, 1, 0, 'M', '0', '0', NULL, 'lock', 103, 1, NOW(), NULL, NULL, '数据总线开放应用'
-WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `menu_id` = 20700);
+-- -------------------------------------------------------------
+-- 菜单权限点不在本脚本：统一由 databus_menu.sql 正本维护
+--   （⑫ 开放应用 order 86~89：databus:open:list/add/edit/key，F 行直挂 20000）。
+-- 下面两句只清理早期版本在本文件里建过的遗留行：20700 分组 + 4 个权限点。
+--   这些 id 落在系统菜单 id 空间、又不在正本的三段 wipe 范围内，
+--   重跑正本不会带走它们，所以在这里显式清一次（新库上是空操作）。
+-- -------------------------------------------------------------
+DELETE FROM `sys_role_menu` WHERE `menu_id` IN (20700, 20701, 20702, 20703, 20704);
+DELETE FROM `sys_menu` WHERE `menu_id` IN (20700, 20701, 20702, 20703, 20704);
 
-INSERT INTO `sys_menu` (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query_param`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_dept`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-SELECT 20701, '开放应用查询', 20700, 1, '', NULL, NULL, 1, 0, 'F', '0', '0', 'databus:open:list', '#', 103, 1, NOW(), NULL, NULL, NULL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `menu_id` = 20701);
+-- 联调用的应用 + 密钥种子在 databus_open_api_seed.sql（本脚本每跑一次会清表，需要种子就再跑一次它）
 
-INSERT INTO `sys_menu` (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query_param`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_dept`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-SELECT 20702, '开放应用新增', 20700, 2, '', NULL, NULL, 1, 0, 'F', '0', '0', 'databus:open:add', '#', 103, 1, NOW(), NULL, NULL, NULL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `menu_id` = 20702);
-
-INSERT INTO `sys_menu` (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query_param`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_dept`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-SELECT 20703, '开放应用修改', 20700, 3, '', NULL, NULL, 1, 0, 'F', '0', '0', 'databus:open:edit', '#', 103, 1, NOW(), NULL, NULL, NULL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `menu_id` = 20703);
-
-INSERT INTO `sys_menu` (`menu_id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query_param`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_dept`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-SELECT 20704, '开放密钥管理', 20700, 4, '', NULL, NULL, 1, 0, 'F', '0', '0', 'databus:open:key', '#', 103, 1, NOW(), NULL, NULL, NULL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `menu_id` = 20704);

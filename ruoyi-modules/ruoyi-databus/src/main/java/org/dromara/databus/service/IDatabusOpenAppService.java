@@ -81,6 +81,20 @@ public interface IDatabusOpenAppService {
     void revokeKey(Long keyId);
 
     /**
+     * 重新激活已吊销的密钥（已过期的密钥不允许激活）。
+     *
+     * @param keyId 密钥 id
+     */
+    void activateKey(Long keyId);
+
+    /**
+     * 删除密钥（逻辑删除，删除后不再出现在列表中）。
+     *
+     * @param keyId 密钥 id
+     */
+    void deleteKey(Long keyId);
+
+    /**
      * 分页查询调用审计（只读）。
      *
      * @param appId     应用 id，可空表示全部

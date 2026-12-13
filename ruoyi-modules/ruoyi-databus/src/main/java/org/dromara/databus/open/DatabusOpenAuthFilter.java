@@ -37,6 +37,12 @@ public class DatabusOpenAuthFilter extends OncePerRequestFilter {
 
     private static final String OPEN_PREFIX = "/databus/open/";
 
+    /**
+     * 控制器层异常处理后回填的错误信息请求属性：过滤器在 finally 中读取，
+     * 避免这些失败在审计表里只留状态码、错误信息为空。
+     */
+    static final String ERROR_MSG_ATTR = DatabusOpenAuthFilter.class.getName() + ".errorMsg";
+
     private final DatabusOpenAuthService authService;
 
     private final DatabusOpenAuditMapper auditMapper;
@@ -94,6 +100,12 @@ public class DatabusOpenAuthFilter extends OncePerRequestFilter {
             }
         } finally {
             DatabusOpenContextHolder.clear();
+            if (errorMsg == null) {
+                Object handled = request.getAttribute(ERROR_MSG_ATTR);
+                if (handled != null) {
+                    errorMsg = handled.toString();
+                }
+            }
             audit(requestId, context, request, response, bodySha256, errorMsg, System.currentTimeMillis() - start);
         }
     }

@@ -38,4 +38,9 @@ public class OpenKeyVo implements Serializable {
 
     private LocalDateTime createTime;
 
+    /**
+     * 用途备注（签发时必填，列表用它区分是谁在用）。
+     */
+    private String remark;
+
 }

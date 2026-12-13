@@ -103,13 +103,13 @@ public class DatabusOpenAppController {
      * 签发新密钥；明文令牌只在本次响应返回。
      *
      * @param appId     应用 id
-     * @param remark    备注
+     * @param remark    用途备注，必填
      * @param expiresAt 过期时间（yyyy-MM-dd 或 yyyy-MM-ddTHH:mm:ss），可空
      */
     @SaCheckPermission("databus:open:key")
     @PostMapping("/{appId}/keys")
     public R<OpenKeyVo> createKey(@PathVariable Long appId,
-                                  @RequestParam(required = false) String remark,
+                                  @RequestParam String remark,
                                   @RequestParam(required = false) String expiresAt) {
         return R.ok(openAppService.createKey(appId, remark, parseExpiresAt(expiresAt)));
     }
@@ -121,6 +121,26 @@ public class DatabusOpenAppController {
     @PostMapping("/keys/{keyId}/revoke")
     public R<Void> revokeKey(@PathVariable Long keyId) {
         openAppService.revokeKey(keyId);
+        return R.ok();
+    }
+
+    /**
+     * 重新激活已吊销的密钥。
+     */
+    @SaCheckPermission("databus:open:key")
+    @PostMapping("/keys/{keyId}/activate")
+    public R<Void> activateKey(@PathVariable Long keyId) {
+        openAppService.activateKey(keyId);
+        return R.ok();
+    }
+
+    /**
+     * 删除密钥（逻辑删除）。
+     */
+    @SaCheckPermission("databus:open:key")
+    @DeleteMapping("/keys/{keyId}")
+    public R<Void> deleteKey(@PathVariable Long keyId) {
+        openAppService.deleteKey(keyId);
         return R.ok();
     }
 

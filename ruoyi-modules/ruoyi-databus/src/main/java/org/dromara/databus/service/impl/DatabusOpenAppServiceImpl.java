@@ -109,6 +109,9 @@ public class DatabusOpenAppServiceImpl implements IDatabusOpenAppService {
 
     @Override
     public OpenKeyVo createKey(Long appId, String remark, LocalDateTime expiresAt) {
+        if (StrUtil.isBlank(remark)) {
+            throw new ServiceException("请填写密钥用途");
+        }
         requireApp(appId);
         long keyId = IdUtil.getSnowflakeNextId();
         String secret = RandomUtil.randomString(40);
@@ -119,7 +122,7 @@ public class DatabusOpenAppServiceImpl implements IDatabusOpenAppService {
         key.setSecretHash(DigestUtil.sha256Hex(secret));
         key.setStatus("0");
         key.setExpiresAt(expiresAt);
-        key.setRemark(remark);
+        key.setRemark(remark.trim());
         keyMapper.insert(key);
         OpenKeyVo vo = toKeyVo(key);
         vo.setToken("dbk_" + keyId + "_" + secret);
@@ -135,6 +138,29 @@ public class DatabusOpenAppServiceImpl implements IDatabusOpenAppService {
         keyMapper.update(null, Wrappers.<DatabusOpenKey>lambdaUpdate()
             .eq(DatabusOpenKey::getId, keyId)
             .set(DatabusOpenKey::getStatus, "1"));
+    }
+
+    @Override
+    public void activateKey(Long keyId) {
+        DatabusOpenKey key = keyMapper.selectById(keyId);
+        if (key == null) {
+            throw new ServiceException("密钥不存在");
+        }
+        if (key.getExpiresAt() != null && key.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new ServiceException("密钥已过期，请重新签发");
+        }
+        keyMapper.update(null, Wrappers.<DatabusOpenKey>lambdaUpdate()
+            .eq(DatabusOpenKey::getId, keyId)
+            .set(DatabusOpenKey::getStatus, "0"));
+    }
+
+    @Override
+    public void deleteKey(Long keyId) {
+        DatabusOpenKey key = keyMapper.selectById(keyId);
+        if (key == null) {
+            throw new ServiceException("密钥不存在");
+        }
+        keyMapper.deleteById(keyId);
     }
 
     @Override
@@ -217,6 +243,7 @@ public class DatabusOpenAppServiceImpl implements IDatabusOpenAppService {
         vo.setExpiresAt(key.getExpiresAt());
         vo.setLastUsedAt(key.getLastUsedAt());
         vo.setCreateTime(key.getCreateTime());
+        vo.setRemark(key.getRemark());
         return vo;
     }
 

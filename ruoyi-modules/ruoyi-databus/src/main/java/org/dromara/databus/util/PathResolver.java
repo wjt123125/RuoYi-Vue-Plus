@@ -2,6 +2,7 @@ package org.dromara.databus.util;
 
 import com.jayway.jsonpath.DocumentContext;
 import lombok.extern.slf4j.Slf4j;
+import org.dromara.common.core.exception.ServiceException;
 
 import java.util.Collection;
 import java.util.Map;
@@ -95,6 +96,18 @@ public final class PathResolver {
      * @return 拼接后的字符串
      */
     public static String resolveEmbedded(String template, DocumentContext context) {
+        return resolveEmbedded(template, context, false);
+    }
+
+    /**
+     * 嵌入表达式求值（可选快速失败）。
+     *
+     * @param template       含 {@code {{ }}} 片段的模板
+     * @param context        jayway 文档上下文
+     * @param failOnMissing  {@code true}：路径不存在或来源节点未执行时抛业务异常（运行期快速失败）；
+     *                       {@code false}：保持旧行为，打 WARN 并原样保留片段（告警模板等非链路场景沿用）
+     */
+    public static String resolveEmbedded(String template, DocumentContext context, boolean failOnMissing) {
         if (template == null) {
             return null;
         }
@@ -105,6 +118,10 @@ public final class PathResolver {
             String expression = matcher.group(1).trim();
             Object resolved = readQuietly(expression, context);
             if (resolved == null && !pathExists(context, expression)) {
+                if (failOnMissing) {
+                    throw new ServiceException("引用求值失败：表达式 " + fragment.trim()
+                        + " 的路径不存在或来源节点未执行（" + expression + "）");
+                }
                 // 读不到路径：可诊断但不拦执行，片段原样保留
                 log.warn("[databus] 表达式取值失败，片段原样保留: {}", expression);
                 matcher.appendReplacement(result, Matcher.quoteReplacement(fragment));

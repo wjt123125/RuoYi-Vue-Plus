@@ -69,9 +69,8 @@ class DatabusContextConcurrencyTest {
                     futures.add(pool.submit(() -> {
                         try {
                             startGate.await(10, TimeUnit.SECONDS);
-                            // 与 setValue 组件同构：$.setValueN.out 是根级新路径，
-                            // write 内部 createPath 直接 document.put("$", tag, ...)
-                            context.write("$.setValue" + branchNo + ".out", "并行 " + branchNo);
+                            // 节点产出区下的独立路径：$.nodes.setValueN.out
+                            context.write("$.nodes.setValue" + branchNo + ".out", "并行 " + branchNo);
                         } catch (Throwable t) {
                             errors.add("第" + roundNo + "轮 分支" + branchNo + " 写入异常: " + t);
                         }
@@ -82,7 +81,7 @@ class DatabusContextConcurrencyTest {
                 for (int branch = 1; branch <= BRANCHES; branch++) {
                     final int b = branch;
                     assertEquals("并行 " + b,
-                        context.read("$.setValue" + b + ".out"),
+                        context.read("$.nodes.setValue" + b + ".out"),
                         () -> "第" + roundNo + "轮 setValue" + b
                             + " 丢键或值不正确（累计异常: " + errors.size() + "）");
                 }
@@ -121,7 +120,7 @@ class DatabusContextConcurrencyTest {
                                 // 三个读入口各走一遍：全量序列化 / 子树快照 / 单路径读取
                                 context.toJsonString();
                                 context.snapshotDataSpace(tag);
-                                context.readOptional("$." + tag + ".out");
+                                context.readOptional("$.nodes." + tag + ".out");
                                 spin++;
                             } catch (Throwable t) {
                                 errors.add("第" + roundNo + "轮 读线程异常: " + t);
@@ -139,8 +138,8 @@ class DatabusContextConcurrencyTest {
                         try {
                             writerGate.await(10, TimeUnit.SECONDS);
                             // 比根写入多一层：拉长写临界区，增加与读线程的交错概率
-                            context.write("$.setValue" + branchNo + ".trace.note", "trace " + branchNo);
-                            context.write("$.setValue" + branchNo + ".out", "并行 " + branchNo);
+                            context.write("$.nodes.setValue" + branchNo + ".trace.note", "trace " + branchNo);
+                            context.write("$.nodes.setValue" + branchNo + ".out", "并行 " + branchNo);
                         } catch (Throwable t) {
                             errors.add("第" + roundNo + "轮 分支" + branchNo + " 写入异常: " + t);
                         }
@@ -154,7 +153,7 @@ class DatabusContextConcurrencyTest {
                 for (int branch = 1; branch <= BRANCHES; branch++) {
                     final int b = branch;
                     assertEquals("并行 " + b,
-                        context.read("$.setValue" + b + ".out"),
+                        context.read("$.nodes.setValue" + b + ".out"),
                         () -> "第" + roundNo + "轮 setValue" + b + " 最终值不正确");
                 }
             }
@@ -168,7 +167,7 @@ class DatabusContextConcurrencyTest {
     }
 
     @Test
-    @DisplayName("20 线程并发写各自多层新路径 $.branchN.a.b.c × 300 轮：深路径零丢失")
+    @DisplayName("20 线程并发写各自多层新路径 $.nodes.branchN.a.b.c × 300 轮：深路径零丢失")
     void concurrentDeepNestedWrites_shouldKeepEveryBranch() throws Exception {
         int rounds = 300;
         ExecutorService pool = Executors.newFixedThreadPool(BRANCHES);
@@ -185,7 +184,7 @@ class DatabusContextConcurrencyTest {
                         try {
                             startGate.await(10, TimeUnit.SECONDS);
                             // 多层自动建路径：createPath 内连续 pathExists→put
-                            context.write("$.branch" + branchNo + ".a.b.c", branchNo);
+                            context.write("$.nodes.branch" + branchNo + ".a.b.c", branchNo);
                         } catch (Throwable t) {
                             errors.add("第" + roundNo + "轮 分支" + branchNo + " 深路径写入异常: " + t);
                         }
@@ -195,7 +194,7 @@ class DatabusContextConcurrencyTest {
 
                 for (int branch = 1; branch <= BRANCHES; branch++) {
                     final int b = branch;
-                    assertEquals(Integer.valueOf(b), context.read("$.branch" + b + ".a.b.c"),
+                    assertEquals(Integer.valueOf(b), context.read("$.nodes.branch" + b + ".a.b.c"),
                         () -> "第" + roundNo + "轮 branch" + b + " 深路径丢键");
                 }
             }

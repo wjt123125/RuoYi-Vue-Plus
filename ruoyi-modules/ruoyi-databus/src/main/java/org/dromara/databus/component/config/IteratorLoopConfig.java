@@ -7,7 +7,7 @@ import org.dromara.databus.component.schema.enums.ExprRole;
 /**
  * 迭代循环组件（iteratorLoop）的节点参数。
  * <pre>
- * { "source": "{{ $.request.items }}" }
+ * { "source": "{{ $.vars.items }}" }
  * { "source": "{{ $.groups[$i].users }}", "indexVar": "u" }
  * </pre>
  *

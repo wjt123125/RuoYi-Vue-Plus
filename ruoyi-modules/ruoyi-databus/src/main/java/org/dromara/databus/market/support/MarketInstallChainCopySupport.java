@@ -138,6 +138,7 @@ public class MarketInstallChainCopySupport {
         copy.setStatus(ChainStatusEnum.DRAFT.getCode());
         copy.setLogLevel(sourceChain.getLogLevel());
         copy.setInputParams(sourceChain.getInputParams());
+        copy.setVariables(sourceChain.getVariables());
         copy.setDirectoryId(targetDirectoryId);
         copy.setIsTemplate(TEMPLATE_FLAG_NO);
         copy.setOwnerType(OwnerTypeEnum.USER.getCode());

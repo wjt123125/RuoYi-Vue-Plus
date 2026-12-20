@@ -11,6 +11,7 @@ import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.databus.component.schema.annotation.DatabusCmp;
 import org.dromara.databus.component.schema.enums.NodeTypeKind;
 import org.dromara.databus.component.schema.introspect.CfgIntrospector;
+import org.dromara.databus.component.schema.model.OutSchema;
 import org.dromara.databus.component.schema.model.PropSchema;
 import org.dromara.databus.component.schema.model.ComponentSchemaBody;
 import org.springframework.core.annotation.AnnotationUtils;
@@ -201,12 +202,13 @@ public class JavaSourceCompiler {
             log.warn("[databus-script] 脚本件 {} 未解析到嵌套 Cfg，param_schema 将为空，表单退化为 JSON 编辑",
                 primary.getName());
         }
-        String schemaJson = JsonUtils.toJsonString(new ComponentSchemaBody(fields));
+        List<OutSchema> outputs = CfgIntrospector.introspectOutputs(cmp.outputs(), primary.getName());
+        String schemaJson = JsonUtils.toJsonString(new ComponentSchemaBody(fields, outputs));
         String dataExample = cmp.dataExample() == null || cmp.dataExample().isBlank()
             ? null : cmp.dataExample();
 
         return new ScriptArtifact(primary, classLoader, cmp.code() == null ? "" : cmp.code(),
-            cmp.nodeType(), dataExample, fields, schemaJson);
+            cmp.nodeType(), dataExample, fields, outputs, schemaJson);
     }
 
     /**

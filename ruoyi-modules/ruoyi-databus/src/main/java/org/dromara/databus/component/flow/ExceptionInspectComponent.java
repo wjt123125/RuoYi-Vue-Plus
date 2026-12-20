@@ -7,6 +7,7 @@ import org.dromara.common.core.exception.ServiceException;
 import org.dromara.databus.component.DatabusNodeComponent;
 import org.dromara.databus.component.config.ExceptionInspectConfig;
 import org.dromara.databus.component.schema.annotation.DatabusCmp;
+import org.dromara.databus.component.schema.annotation.DatabusOut;
 import org.springframework.util.ClassUtils;
 
 import java.util.List;
@@ -42,7 +43,12 @@ import java.util.concurrent.ConcurrentHashMap;
     cfg = ExceptionInspectConfig.class,
     dataExample = """
         {"routes":[{"type":"ARGUMENT","className":"java.lang.IllegalArgumentException"},{"type":"NPE","className":"java.lang.NullPointerException"}],"matchCause":true,"defaultType":"OTHER"}
-        """
+        """,
+    outputs = {
+        @DatabusOut(name = "type", type = "string", description = "命中的路由名，全部未命中取 defaultType"),
+        @DatabusOut(name = "className", type = "string", description = "实际捕获异常的全限定类名"),
+        @DatabusOut(name = "message", type = "string", description = "异常消息（null 落空串）")
+    }
 )
 public class ExceptionInspectComponent extends DatabusNodeComponent {
 
@@ -96,9 +102,9 @@ public class ExceptionInspectComponent extends DatabusNodeComponent {
 
         String type = matchedType != null ? matchedType : defaultType;
         String tag = this.getTag();
-        save("$." + tag + ".type", type);
-        save("$." + tag + ".className", caught.getClass().getName());
-        save("$." + tag + ".message", caught.getMessage() == null ? "" : caught.getMessage());
+        output("type", type);
+        output("className", caught.getClass().getName());
+        output("message", caught.getMessage() == null ? "" : caught.getMessage());
 
         resultSummary(matchedType != null ? "识别为 " + type : "未命中类型，归 " + type);
         log.info("[databus] exceptionInspect tag={}, exception={}, route={}",

@@ -17,8 +17,8 @@ import java.util.Map;
  * 继承 LiteFlow {@link NodeComponent}，封装从 {@link DatabusContext} 取参 / 写参的通用方法，
  * 对应原系统 {@code BaseProcessor} 的 JSONPath get/save 能力，但去除 BPM 运行时依赖。
  * <p>
- * 子类只需实现 {@link #process()}，在其中通过 {@link #get(String)} / {@link #save(String, Object)}
- * 读写上下文，无需关心 LiteFlow slot 与上下文获取细节。
+ * 子类只需实现 {@link #process()}，在其中通过 {@link #get(String)} 读上下文、{@link #output(String, Object)}
+ * 写自己的产出区（{@code $.nodes.<节点标识>.<字段>}），无需关心 LiteFlow slot 与上下文获取细节。
  *
  * @author databus
  */
@@ -35,7 +35,7 @@ public abstract class DatabusNodeComponent extends NodeComponent {
     /**
      * 从上下文读取指定路径的值（路径必须存在）。
      *
-     * @param path JSONPath，如 {@code $.request.userId}
+     * @param path JSONPath，如 {@code $.vars.userId}
      */
     protected <T> T get(String path) {
         return getDatabusContext().read(path);
@@ -63,13 +63,22 @@ public abstract class DatabusNodeComponent extends NodeComponent {
     }
 
     /**
-     * 向上下文写入指定路径的值（父路径不存在时自动创建）。
+     * 写自己的产出区：固定写到 {@code $.nodes.<当前节点标识>.<字段>}，这是组件唯一写入口。
+     * <p>
+     * 任意路径写接口已封掉：组件只算数、不指写入位置。
      *
-     * @param path  JSONPath，如 {@code $.response.data}
-     * @param value 要写入的值
+     * @param field 产出字段名（对应 {@code @DatabusOut.name()}）
+     * @param value 产出值
      */
-    protected void save(String path, Object value) {
-        getDatabusContext().write(path, value);
+    protected void output(String field, Object value) {
+        String tag = getTag();
+        if (tag == null || tag.isBlank()) {
+            tag = getNodeId();
+        }
+        if (tag == null || tag.isBlank()) {
+            throw new ServiceException("当前节点缺少标识 tag，无法写入产出: " + field);
+        }
+        getDatabusContext().output(tag, field, value);
     }
 
     /**

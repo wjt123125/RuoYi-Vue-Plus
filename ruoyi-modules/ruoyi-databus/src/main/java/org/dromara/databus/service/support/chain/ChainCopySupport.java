@@ -73,6 +73,7 @@ public class ChainCopySupport {
         add.setCmpProperty(source.getCmpProperty());
         add.setLogLevel(source.getLogLevel());
         add.setInputParams(source.getInputParams());
+        add.setVariables(source.getVariables());
         add.setRemark(source.getRemark());
         // 有意剥离模板身份：副本一律普通链路（说明/排序不继承，new 实体为 null，标记显式置 0）
         add.setIsTemplate(TEMPLATE_FLAG_NO);

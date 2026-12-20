@@ -13,6 +13,7 @@ import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.SpringUtils;
 import org.dromara.databus.connector.Connection;
 import org.dromara.databus.config.properties.DatabusFileProperties;
+import org.dromara.databus.el.bean.ChainVariable;
 import org.dromara.databus.executor.trace.ExecutionTrace;
 import org.dromara.databus.file.DatabusFileAccess;
 import org.dromara.databus.service.IDatabusFileService;
@@ -37,7 +38,8 @@ import static org.dromara.databus.constant.ChainConstants.MAX_LOOP_DEPTH;
 /**
  * 数据总线执行上下文。
  * <p>
- * 内部持 jayway {@link DocumentContext}，支持完整 JSONPath 读写（{@code $.a.b.c}、数组索引、过滤等）。
+ * 内部持 jayway {@link DocumentContext}，根区是封闭集合：{@code $.nodes.<节点标识>.<字段>}（节点产出）与
+ * {@code $.vars.<变量名>}（整条链的变量），其余根区读写一律拒绝。
  * 支持 {@code {{ $.path }}} 动态标记解析（整字段表达式保留原值类型，嵌入表达式片段替换），
  * 这是数据总线参数绑定的特有需求，
  * LiteFlow 原生 {@code getContextValue}（基于 POJO 反射）不支持动态 JSON 文档。
@@ -76,7 +78,7 @@ public class DatabusContext {
      * <ul>
      *     <li>读锁：{@code read* / resolve / resolveMixedPath / exists /
      *     snapshotDataSpace / toJsonString / getConnection / allConnections}；</li>
-     *     <li>写锁：{@code write / save / registerConnection}；
+     *     <li>写锁：{@code write / output / registerConnection}；
      *     private 的 {@code createPath} 不单独加锁，契约上只允许在已持有写锁时调用。</li>
      * </ul>
      * <p>必须守住的不变量：<b>禁止在读锁内升级写锁</b>（读写锁不支持锁升级会永久阻塞）；
@@ -115,6 +117,146 @@ public class DatabusContext {
 
     private final ThreadLocal<Deque<String>> pendingLoopVars = ThreadLocal.withInitial(ArrayDeque::new);
 
+    /**
+     * 变量清单的声明式绑定：变量名 → 来源节点产出（{@code $.nodes.<nodeId>.<field>}）。
+     * <p>
+     * 执行器在开始执行前按链路变量清单挂上一次；读 {@code $.vars.<变量名>} 时解析到来源产出，
+     * 来源节点未执行就快速失败并写明「来源节点未执行」。
+     */
+    private record VariableBinding(String nodeId, String field) {
+    }
+
+    private volatile Map<String, VariableBinding> variableBindings = Map.of();
+
+    /** 路径片段标记：{{ ... }} */
+    private static final Pattern PATH_BINDING_MARKER = Pattern.compile("\\{\\{(.*?)}}", Pattern.DOTALL);
+
+    /**
+     * 挂载变量清单的声明式绑定（执行器开始执行前调用一次）：
+     * BIND / COMPUTED 来源的变量绑定到来源节点的产出字段；INPUT 来源留在 {@code $.vars} 原值上。
+     *
+     * @param variables 链路变量清单（可空）
+     */
+    public void bindVariables(List<ChainVariable> variables) {
+        if (variables == null || variables.isEmpty()) {
+            this.variableBindings = Map.of();
+            return;
+        }
+        Map<String, VariableBinding> bindings = new LinkedHashMap<>();
+        for (ChainVariable variable : variables) {
+            if (variable == null || variable.getName() == null || variable.getName().isBlank()) {
+                continue;
+            }
+            String source = variable.getSource();
+            boolean boundSource = ChainVariable.SOURCE_BIND.equals(source)
+                || ChainVariable.SOURCE_COMPUTED.equals(source);
+            if (boundSource && variable.getNodeId() != null && !variable.getNodeId().isBlank()
+                && variable.getField() != null && !variable.getField().isBlank()) {
+                bindings.put(variable.getName().trim(),
+                    new VariableBinding(variable.getNodeId().trim(), variable.getField().trim()));
+            }
+        }
+        this.variableBindings = Map.copyOf(bindings);
+    }
+
+    /**
+     * 显式注册单个变量绑定（单测 / 内部使用）。
+     */
+    public void bindVariable(String name, String nodeId, String field) {
+        if (name == null || name.isBlank() || nodeId == null || field == null) {
+            return;
+        }
+        Map<String, VariableBinding> merged = new LinkedHashMap<>(variableBindings);
+        merged.put(name.trim(), new VariableBinding(nodeId.trim(), field.trim()));
+        this.variableBindings = Map.copyOf(merged);
+    }
+
+    /**
+     * 拆解 {@code $.vars.<变量名>[余下路径]}：返回 {变量名, 余下路径}；不是变量区路径返回 null。
+     * <p>
+     * 支持 {@code $.vars.订单号}、{@code $.vars.订单号.子字段}、{@code $.vars['本月 总额']} 三种写法。
+     */
+    private static String[] splitVarsPath(String path) {
+        if (path == null) {
+            return null;
+        }
+        if (path.startsWith("$.vars.")) {
+            String rest = path.substring("$.vars.".length());
+            int end = rest.length();
+            for (int i = 0; i < rest.length(); i++) {
+                char c = rest.charAt(i);
+                if (c == '.' || c == '[') {
+                    end = i;
+                    break;
+                }
+            }
+            return end == 0 ? null : new String[]{rest.substring(0, end), rest.substring(end)};
+        }
+        if (path.startsWith("$.vars[") && path.length() >= 6) {
+            String rest = path.substring("$.vars".length());
+            char quote = rest.charAt(1);
+            if (quote == '\'' || quote == '"') {
+                int close = rest.indexOf(quote + "]", 2);
+                if (close > 1) {
+                    return new String[]{rest.substring(2, close), rest.substring(close + 2)};
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 变量绑定改写到具体节点产出路径。
+     * <p>
+     * 未绑定（入参变量或普通写值）返回原路径；来源节点未执行时：{@code failOnMissing=true}
+     * 抛业务异常（写明「来源节点未执行」），{@code false}（探测类读取）返回 null 表示取不到。
+     */
+    private String resolveBoundPath(String path, boolean failOnMissing) {
+        Map<String, VariableBinding> bindings = this.variableBindings;
+        if (bindings.isEmpty()) {
+            return path;
+        }
+        String[] parts = splitVarsPath(path);
+        if (parts == null) {
+            return path;
+        }
+        VariableBinding binding = bindings.get(parts[0]);
+        if (binding == null) {
+            return path;
+        }
+        String target = "$['nodes']" + quoteKey(binding.nodeId()) + quoteKey(binding.field()) + parts[1];
+        if (failOnMissing && !PathResolver.pathExists(document, target)) {
+            throw new ServiceException("变量 \"" + parts[0] + "\" 的来源节点 " + binding.nodeId()
+                + " 未执行（来源字段: " + binding.field() + "）");
+        }
+        if (!failOnMissing && !PathResolver.pathExists(document, target)) {
+            return null;
+        }
+        return target;
+    }
+
+    private static String quoteKey(String key) {
+        return "['" + key.replace("\\", "\\\\").replace("'", "\\'") + "']";
+    }
+
+    /**
+     * 把模板里 {@code {{ $.vars.名 }}} 的绑定变量改写成具体节点产出路径（供嵌入表达式求值）。
+     */
+    private String rewriteTemplateBindings(String template) {
+        if (template == null || variableBindings.isEmpty()) {
+            return template;
+        }
+        Matcher matcher = PATH_BINDING_MARKER.matcher(template);
+        StringBuilder sb = new StringBuilder();
+        while (matcher.find()) {
+            String inner = matcher.group(1) == null ? "" : matcher.group(1).trim();
+            String rewritten = inner.startsWith("$") ? resolveBoundPath(inner, true) : inner;
+            matcher.appendReplacement(sb, Matcher.quoteReplacement("{{ " + rewritten + " }}"));
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
+    }
+
     private final ThreadLocal<Map<String, Integer>> loopIndexMap = ThreadLocal.withInitial(LinkedHashMap::new);
 
     /** 各层默认变量名（不含 {@code $}）：最外层 $i、第二层 $j、第三层 $k。 */
@@ -124,7 +266,7 @@ public class DatabusContext {
     private static final Pattern LOOP_VAR_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
     /**
-     * 合法数据空间名（EL tag 形如 {@code http1}/{@code boCreate2}），命中可直接拼 {@code $.tag}。
+     * 合法数据空间名（EL tag 形如 {@code http1}/{@code boCreate2}），命中可直接拼 {@code $.nodes.<tag>}。
      */
     private static final Pattern SAFE_TAG = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
@@ -166,15 +308,24 @@ public class DatabusContext {
         return executionTrace;
     }
 
+    /** 根区之一：节点产出区（{@code $.nodes.<节点标识>.<字段>}）。 */
+    public static final String ROOT_NODES = "nodes";
+
+    /** 根区之二：变量区（{@code $.vars.<变量名>}）。 */
+    public static final String ROOT_VARS = "vars";
+
     /**
-     * 创建一个空上下文（根节点为 {@code {}}）。
+     * 创建一个空上下文（根节点为封闭两区：{@code {"nodes":{},"vars":{}}}）。
      */
     public static DatabusContext empty() {
-        return new DatabusContext(JsonPath.using(CONFIGURATION).parse(new LinkedHashMap<>()));
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put(ROOT_NODES, new LinkedHashMap<>());
+        root.put(ROOT_VARS, new LinkedHashMap<>());
+        return new DatabusContext(JsonPath.using(CONFIGURATION).parse(root));
     }
 
     /**
-     * 从 JSON 字符串创建上下文。
+     * 从 JSON 字符串创建上下文（原样解析，不包根区；供提示词渲染等只读场景使用）。
      */
     public static DatabusContext fromJson(String json) {
         if (json == null || json.isBlank()) {
@@ -184,13 +335,71 @@ public class DatabusContext {
     }
 
     /**
-     * 从任意对象创建上下文（先序列化为 JSON 字符串再解析，避免 jayway parse(Object) 对 Map/POJO 的兼容问题）。
+     * 从执行入参创建上下文：入参整体落入变量区 {@code $.vars}。
+     * <p>
+     * 入参为 JSON 对象时，对象键即变量名；非对象入参包成 {@code $.vars.value}，不丢数据。
      */
     public static DatabusContext fromObject(Object obj) {
+        DatabusContext context = empty();
         if (obj == null) {
-            return empty();
+            return context;
         }
-        return fromJson(JsonCodec.toJson(obj));
+        Object parsed = JsonCodec.parse(JsonCodec.toJson(obj));
+        context.withWriteLock(() -> {
+            Map<String, Object> vars = context.ensureChildMap(ROOT_VARS);
+            if (parsed instanceof Map<?, ?> map) {
+                map.forEach((key, value) -> vars.put(String.valueOf(key), value));
+            } else {
+                vars.put("value", parsed);
+            }
+        });
+        return context;
+    }
+
+    /**
+     * 取根区下的 Map 子节点，不存在则建（调用方必须已持有写锁）。
+     */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> ensureChildMap(String rootKey) {
+        Object root = document.json();
+        if (!(root instanceof Map<?, ?> rootMap)) {
+            throw new ServiceException("上下文根节点不是对象，无法写入根区: " + rootKey);
+        }
+        Map<String, Object> typedRoot = (Map<String, Object>) rootMap;
+        Object child = typedRoot.get(rootKey);
+        if (child instanceof Map<?, ?> childMap) {
+            return (Map<String, Object>) childMap;
+        }
+        Map<String, Object> created = new LinkedHashMap<>();
+        typedRoot.put(rootKey, created);
+        return created;
+    }
+
+    /**
+     * 组件写自己的产出区：固定落在 {@code $.nodes.<节点标识>.<字段>}，这是组件唯一写入口。
+     *
+     * @param nodeId 节点标识（EL tag）
+     * @param field  产出字段名（支持任意中文/特殊字符，按 Map 键直接写入）
+     * @param value  产出值
+     */
+    public void output(String nodeId, String field, Object value) {
+        if (nodeId == null || nodeId.isBlank()) {
+            throw new ServiceException("节点标识为空，无法写入产出");
+        }
+        if (field == null || field.isBlank()) {
+            throw new ServiceException("产出字段名为空（节点=" + nodeId + "）");
+        }
+        withWriteLock(() -> {
+            Map<String, Object> nodes = ensureChildMap(ROOT_NODES);
+            Object node = nodes.get(nodeId);
+            if (!(node instanceof Map<?, ?>)) {
+                node = new LinkedHashMap<String, Object>();
+                nodes.put(nodeId, node);
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> nodeOutputs = (Map<String, Object>) node;
+            nodeOutputs.put(field, value);
+        });
     }
 
     /**
@@ -208,7 +417,7 @@ public class DatabusContext {
                 return (T) index;
             }
             try {
-                return (T) document.read(substituteLoopVars(path));
+                return (T) document.read(resolveBoundPath(substituteLoopVars(path), true));
             } catch (PathNotFoundException e) {
                 throw new ServiceException("JSON路径不存在: " + path, e);
             }
@@ -221,7 +430,7 @@ public class DatabusContext {
     public <T> T read(String path, TypeRef<T> typeRef) {
         return withReadLock(() -> {
             try {
-                return document.read(substituteLoopVars(path), typeRef);
+                return document.read(resolveBoundPath(substituteLoopVars(path), true), typeRef);
             } catch (PathNotFoundException e) {
                 throw new ServiceException("JSON路径不存在: " + path, e);
             }
@@ -238,7 +447,11 @@ public class DatabusContext {
                 return (T) index;
             }
             try {
-                return document.read(substituteLoopVars(path));
+                String effective = resolveBoundPath(substituteLoopVars(path), false);
+                if (effective == null) {
+                    return null;
+                }
+                return document.read(effective);
             } catch (PathNotFoundException e) {
                 log.debug("JSON路径不存在: {}，返回 null", path);
                 return null;
@@ -258,13 +471,16 @@ public class DatabusContext {
 
     /**
      * 写入指定路径的值；若父路径不存在则自动创建（对象逐层建 Map，数组按索引扩容）。
+     * <p>
+     * 根区是封闭集合：只允许 {@code $.nodes.*} 与 {@code $.vars.*}，其余根区一律拒绝。
      *
-     * @param path  JSONPath，如 {@code $.user.name}；循环体内可含已注册索引占位符
-     *              （如 {@code $.out[$i].name}）
+     * @param path  JSONPath，如 {@code $.vars.orderId}、{@code $.nodes.http1.body}；
+     *              循环体内可含已注册索引占位符（如 {@code $.nodes.items[$i].name}）
      * @param value 要写入的值
      */
     public void write(String path, Object value) {
         String resolvedPath = substituteLoopVars(path);
+        assertWritableRoot(path);
         withWriteLock(() -> {
             try {
                 document.set(resolvedPath, value);
@@ -274,6 +490,16 @@ public class DatabusContext {
                 document.set(resolvedPath, value);
             }
         });
+    }
+
+    /**
+     * 根区封闭校验：只允许 {@code $.nodes.} / {@code $.vars.} 开头的写路径。
+     */
+    private static void assertWritableRoot(String path) {
+        if (path == null || !(path.startsWith("$." + ROOT_NODES + ".")
+            || path.startsWith("$." + ROOT_VARS + "."))) {
+            throw new ServiceException("根区不合法，只允许写入 $.nodes.* 或 $.vars.*，实际: " + path);
+        }
     }
 
     /**
@@ -299,21 +525,13 @@ public class DatabusContext {
     }
 
     /**
-     * {@code write(path, value)} 的别名，专供脚本节点调用。
-     * <p>规格档 {@code docs/wiki/databus-script-component.md} §6：脚本约定以
-     * {@code databusContext.save('$.xxx', value)} 读写数据空间，故补此别名对齐脚本约定；
-     * 不改 {@code write} 名字以免破坏既有 Java 组件（{@link org.dromara.databus.component.DatabusNodeComponent#save}）。
-     */
-    public void save(String path, Object value) {
-        // write 内部已取写锁（可重入），直接委托即可
-        write(path, value);
-    }
-
-    /**
      * 判断路径是否存在。
      */
     public boolean exists(String path) {
-        return withReadLock(() -> PathResolver.pathExists(document, substituteLoopVars(path)));
+        return withReadLock(() -> {
+            String effective = resolveBoundPath(substituteLoopVars(path), false);
+            return effective != null && PathResolver.pathExists(document, effective);
+        });
     }
 
     /**
@@ -329,7 +547,7 @@ public class DatabusContext {
             if (template == null) {
                 return null;
             }
-            return PathResolver.resolveEmbedded(substituteLoopVars(template), document);
+            return PathResolver.resolveEmbedded(rewriteTemplateBindings(substituteLoopVars(template)), document, true);
         });
     }
 
@@ -353,11 +571,15 @@ public class DatabusContext {
                 String effective = substituteLoopVars(str);
                 String wholeExpression = PathResolver.wholeExpression(effective);
                 if (wholeExpression != null) {
-                    // 整字段单表达式：直接求值并保留原始类型，路径不存在时抛错（显式引用须响）
-                    return document.read(wholeExpression);
+                    // 整字段单表达式：直接求值并保留原始类型；路径不存在 / 来源节点未执行一律快速失败
+                    try {
+                        return document.read(resolveBoundPath(wholeExpression, true));
+                    } catch (PathNotFoundException e) {
+                        throw new ServiceException("引用求值失败：路径不存在 \"" + wholeExpression + "\"（" + str + "）", e);
+                    }
                 }
                 if (PathResolver.containsExpression(effective)) {
-                    return PathResolver.resolveEmbedded(effective, document);
+                    return PathResolver.resolveEmbedded(rewriteTemplateBindings(effective), document, true);
                 }
                 // 不含动态标记（含仅替换循环下标后的串，如 "name-$i"）：原样返回
                 return effective;
@@ -561,9 +783,10 @@ public class DatabusContext {
             if (tag == null || tag.isBlank()) {
                 return null;
             }
-            String path = SAFE_TAG.matcher(tag).matches()
-                ? "$." + tag
-                : "$['" + tag.replace("'", "\\'") + "']";
+            String safeTag = SAFE_TAG.matcher(tag).matches()
+                ? tag
+                : "['" + tag.replace("'", "\\'") + "']";
+            String path = "$." + ROOT_NODES + "." + safeTag;
             // 读锁可重入：readOptional 内部再取读锁；
             // 整段（读子树 + 遍历序列化）持锁，保证 WHEN 并行下不会拍到半构建的树
             Object subtree = readOptional(path);

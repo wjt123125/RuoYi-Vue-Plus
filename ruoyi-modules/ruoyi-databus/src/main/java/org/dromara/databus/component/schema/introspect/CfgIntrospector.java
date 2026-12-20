@@ -1,10 +1,12 @@
 package org.dromara.databus.component.schema.introspect;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import org.dromara.databus.component.schema.annotation.DatabusOut;
 import org.dromara.databus.component.schema.annotation.DatabusProp;
 import org.dromara.databus.component.schema.enums.ExprRole;
 import org.dromara.databus.component.schema.enums.WidgetKind;
 import org.dromara.databus.component.schema.model.OptionVo;
+import org.dromara.databus.component.schema.model.OutSchema;
 import org.dromara.databus.component.schema.model.PropSchema;
 import org.dromara.databus.component.schema.model.PropUi;
 import org.dromara.databus.component.schema.model.ShowWhenVo;
@@ -45,6 +47,41 @@ public final class CfgIntrospector {
      */
     public static List<PropSchema> introspect(Class<?> cfgClass) {
         return introspectFields(cfgClass, new HashSet<>());
+    }
+
+    /**
+     * 读取组件声明的产出清单（{@link DatabusOut}），并做硬校验：名字非空且不重复、
+     * 类型必须是五种之一（string / number / boolean / object / array）。
+     * <p>
+     * 校验失败直接抛 {@link IllegalStateException}（启动扫描/脚本保存现场 fail-fast，
+     * 不把非法契约带进运行期）。
+     *
+     * @param outputs 注解里声明的产出数组（可空）
+     * @param owner   责任方（组件类名或脚本主类名，用于报错定位）
+     * @return 产出声明列表（永不返回 null）
+     */
+    public static List<OutSchema> introspectOutputs(DatabusOut[] outputs, String owner) {
+        if (outputs == null || outputs.length == 0) {
+            return List.of();
+        }
+        Set<String> seen = new HashSet<>();
+        List<OutSchema> result = new ArrayList<>(outputs.length);
+        for (DatabusOut out : outputs) {
+            String name = out.name() == null ? "" : out.name().trim();
+            if (name.isEmpty()) {
+                throw new IllegalStateException("@DatabusOut(name) 不能为空：" + owner);
+            }
+            if (!seen.add(name)) {
+                throw new IllegalStateException("@DatabusOut 产出字段重名 \"" + name + "\"：" + owner);
+            }
+            String type = out.type() == null ? "" : out.type().trim();
+            if (!OutSchema.ALLOWED_TYPES.contains(type)) {
+                throw new IllegalStateException("@DatabusOut(\"" + name + "\").type 非法：\"" + type
+                    + "\"，只允许 " + OutSchema.ALLOWED_TYPES + "：" + owner);
+            }
+            result.add(new OutSchema(name, type, emptyToNull(out.description())));
+        }
+        return List.copyOf(result);
     }
 
     // ---------------------------------------------------------------------

@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.dromara.common.mybatis.core.domain.BaseEntity;
 import org.dromara.databus.el.bean.ChainInputParam;
+import org.dromara.databus.el.bean.ChainVariable;
 import org.dromara.databus.el.bean.CmpProperty;
 
 import java.util.List;
@@ -85,6 +86,15 @@ public class DatabusChain extends BaseEntity {
      */
     @TableField(value = "input_params", typeHandler = JacksonTypeHandler.class)
     private List<ChainInputParam> inputParams;
+
+    /**
+     * 变量清单（ChainVariable 列表：名字/类型/来源 INPUT|BIND|COMPUTED/绑定源/必填/默认值）
+     * <p>
+     * 声明式映射：BIND/COMPUTED 变量在读 {@code $.vars.<名>} 时解析到来源节点产出；
+     * 通过 JacksonTypeHandler 与 variables 列的 JSON 文本自动互转。
+     */
+    @TableField(value = "variables", typeHandler = JacksonTypeHandler.class)
+    private List<ChainVariable> variables;
 
     /**
      * 所属目录id（null=未归组，工作区统一资源树兜底为未归组虚拟节点；databus_directory 自引用多级树）

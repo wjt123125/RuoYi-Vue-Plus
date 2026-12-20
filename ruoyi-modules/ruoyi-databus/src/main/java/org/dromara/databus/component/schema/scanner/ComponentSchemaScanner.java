@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.ClassUtils;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -74,7 +75,8 @@ public class ComponentSchemaScanner implements ApplicationRunner {
                 EditorKind.FORM,
                 cmp.sort(),
                 cmp.dataExample().isBlank() ? null : cmp.dataExample(),
-                CfgIntrospector.introspect(cmp.cfg())
+                CfgIntrospector.introspect(cmp.cfg()),
+                CfgIntrospector.introspectOutputs(cmp.outputs(), beanClass.getName())
             );
             CmpSchema previous = snapshot.put(code, schema);
             if (previous != null) {
@@ -105,8 +107,9 @@ public class ComponentSchemaScanner implements ApplicationRunner {
 
         log.info("[databus-schema] 已注册物料 schema {} 个（含脚本补充件），未注解件 {} 个（继续走 JSON 编辑器）",
             snapshot.size(), unannotated.size());
-        snapshot.values().forEach(schema -> log.info("[databus-schema] 注册成功 code={}, name={}, editor={}, fields={}",
-            schema.code(), schema.name(), schema.editor().jsonValue(), schema.fields().size()));
+        snapshot.values().forEach(schema -> log.info("[databus-schema] 注册成功 code={}, name={}, editor={}, fields={}, outputs={}",
+            schema.code(), schema.name(), schema.editor().jsonValue(), schema.fields().size(),
+            schema.outputs().size()));
         unannotated.forEach((beanName, className) ->
             log.info("[databus-schema] 未注解跳过 bean={}, class={}", beanName, className));
     }
@@ -141,7 +144,7 @@ public class ComponentSchemaScanner implements ApplicationRunner {
         snapshot.put(code, new CmpSchema(
             code, name, shortName, "business", icon, color, description,
             nodeType, EditorKind.SCRIPT, 100, null,
-            CfgIntrospector.introspect(ScriptConfig.class)));
+            CfgIntrospector.introspect(ScriptConfig.class), List.of()));
         codeOwners.put(code, "script-supplement:" + code);
     }
 }

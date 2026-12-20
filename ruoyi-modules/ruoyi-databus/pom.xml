@@ -133,6 +133,13 @@
             <version>${liteflow.version}</version>
         </dependency>
 
+        <!-- 公式/表达式引擎 QLExpress4（方案决定 6 / 调研档 §6.2 拍板）：计算变量组件与条件表达式求值 -->
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>QLExpress</artifactId>
+            <version>3.3.4</version>
+        </dependency>
+
         <!-- SnailAI 客户端：AI 助手只经 OpenApiChatClient 流式对话这一处调用（§3.13），
              进程内工具由本应用既有的 agent executor 扫描 @Tool Bean 提供（§15 分支一） -->
         <dependency>

@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.databus.component.config.IteratorLoopConfig;
 import org.dromara.databus.component.schema.annotation.DatabusCmp;
+import org.dromara.databus.component.schema.annotation.DatabusOut;
 import org.dromara.databus.component.schema.enums.NodeTypeKind;
 import org.dromara.databus.context.DatabusContext;
 
@@ -33,7 +34,11 @@ import java.util.Iterator;
 @DatabusCmp(
     code = "iteratorLoop", name = "迭代循环组件", icon = "ph:shuffle", color = "#67c23a",
     description = "ITERATOR 算子条件位：source 填数组/集合表达式（{{ $.路径 }}），逐轮迭代；体内用 $i 取当前轮下标（嵌套时内层为 $j）",
-    nodeType = NodeTypeKind.ITERATOR, cfg = IteratorLoopConfig.class, sort = 50
+    nodeType = NodeTypeKind.ITERATOR, cfg = IteratorLoopConfig.class, sort = 50,
+    outputs = {
+        @DatabusOut(name = "序号", type = "number", description = "当前轮序号（从 0 开始）"),
+        @DatabusOut(name = "元素", type = "object", description = "当前遍历到的元素")
+    }
 )
 public class IteratorLoopComponent extends NodeIteratorComponent {
 

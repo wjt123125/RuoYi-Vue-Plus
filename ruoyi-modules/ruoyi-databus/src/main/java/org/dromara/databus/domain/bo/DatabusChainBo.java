@@ -10,6 +10,7 @@ import org.dromara.common.core.validate.AddGroup;
 import org.dromara.common.core.validate.EditGroup;
 import org.dromara.databus.domain.DatabusChain;
 import org.dromara.databus.el.bean.ChainInputParam;
+import org.dromara.databus.el.bean.ChainVariable;
 import org.dromara.databus.el.bean.CmpProperty;
 
 import java.io.Serial;
@@ -74,6 +75,12 @@ public class DatabusChainBo implements Serializable {
      * 试运行据此预填，执行前据此做必填校验。
      */
     private List<ChainInputParam> inputParams;
+
+    /**
+     * 变量清单（名字/类型/来源 INPUT|BIND|COMPUTED/绑定源/必填/默认值）；
+     * 保存时校验名字唯一、类型与来源合法，执行时按此做绑定解析与入参必填校验。
+     */
+    private List<ChainVariable> variables;
 
     /**
      * 备注

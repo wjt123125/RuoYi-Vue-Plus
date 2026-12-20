@@ -1,6 +1,7 @@
 package org.dromara.databus.script.host;
 
 import org.dromara.databus.component.schema.enums.NodeTypeKind;
+import org.dromara.databus.component.schema.model.OutSchema;
 import org.dromara.databus.component.schema.model.PropSchema;
 
 import java.util.List;
@@ -18,7 +19,8 @@ import java.util.List;
  * @param nodeType        注解声明的节点类型（已校验与主类父类对得上）
  * @param dataExample     注解里的 dataExample（没写就是 null）
  * @param fields          嵌套 Cfg 反射出的字段契约（表单长什么样靠它；无 Cfg 时为空列表）
- * @param paramSchemaJson 物化好的 param_schema 列值（<code>{"fields":[...]}</code>，
+ * @param outputs         注解声明的产出字段清单（{@code @DatabusOut}，会给出的）
+ * @param paramSchemaJson 物化好的 param_schema 列值（<code>{"fields":[...],"outputs":[...]}</code>，
  *                        永不为 null——空表单也是合法表单）
  * @author databus
  */
@@ -28,5 +30,6 @@ public record ScriptArtifact(Class<?> primaryClass,
                              NodeTypeKind nodeType,
                              String dataExample,
                              List<PropSchema> fields,
+                             List<OutSchema> outputs,
                              String paramSchemaJson) {
 }

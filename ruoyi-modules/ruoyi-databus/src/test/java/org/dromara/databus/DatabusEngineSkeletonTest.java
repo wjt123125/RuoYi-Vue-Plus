@@ -2,6 +2,7 @@ package org.dromara.databus;
 
 import com.jayway.jsonpath.TypeRef;
 import lombok.extern.slf4j.Slf4j;
+import org.dromara.common.core.exception.ServiceException;
 import org.dromara.databus.context.DatabusContext;
 import org.dromara.databus.executor.DatabusExecutionResult;
 import org.dromara.databus.executor.DatabusExecutor;
@@ -17,6 +18,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -52,36 +54,60 @@ public class DatabusEngineSkeletonTest {
 
     // ==================== DatabusContext 纯单元测试 ====================
 
-    @DisplayName("DatabusContext：写入与读取简单路径")
+    @DisplayName("DatabusContext：写入与读取变量区简单路径")
     @Test
     public void contextShouldReadAndWrite() {
         DatabusContext ctx = DatabusContext.empty();
-        ctx.write("$.user.name", "alice");
-        assertEquals("alice", ctx.read("$.user.name"));
+        ctx.write("$.vars.user.name", "alice");
+        assertEquals("alice", ctx.read("$.vars.user.name"));
     }
 
     @DisplayName("DatabusContext：自动创建嵌套对象路径")
     @Test
     public void contextShouldAutoCreateNestedPath() {
         DatabusContext ctx = DatabusContext.empty();
-        ctx.write("$.a.b.c.d", "deep");
-        assertEquals("deep", ctx.read("$.a.b.c.d"));
+        ctx.write("$.vars.a.b.c.d", "deep");
+        assertEquals("deep", ctx.read("$.vars.a.b.c.d"));
+    }
+
+    @DisplayName("DatabusContext：根区封闭，拒绝 nodes / vars 之外的写入")
+    @Test
+    public void contextShouldRejectWriteOutsideClosedRoots() {
+        DatabusContext ctx = DatabusContext.empty();
+        assertThrows(ServiceException.class, () -> ctx.write("$.user.name", "alice"));
+        assertThrows(ServiceException.class, () -> ctx.write("$.request.orderId", "A1"));
+    }
+
+    @DisplayName("DatabusContext：output 固定写到节点自己的产出区")
+    @Test
+    public void contextOutputShouldWriteNodeZone() {
+        DatabusContext ctx = DatabusContext.empty();
+        ctx.output("查订单", "金额", 3800);
+        Integer amount = ctx.read("$.nodes.查订单.金额");
+        assertEquals(Integer.valueOf(3800), amount);
+    }
+
+    @DisplayName("DatabusContext：fromObject 把执行入参落入变量区")
+    @Test
+    public void contextFromObjectShouldFillVarsZone() {
+        DatabusContext ctx = DatabusContext.fromObject(Map.of("订单号", "A1001"));
+        assertEquals("A1001", ctx.read("$.vars.订单号"));
     }
 
     @DisplayName("DatabusContext：readOptional 路径不存在返回默认值")
     @Test
     public void contextShouldReturnDefaultForMissingPath() {
         DatabusContext ctx = DatabusContext.empty();
-        assertEquals("fallback", ctx.readOptional("$.missing", "fallback"));
+        assertEquals("fallback", ctx.readOptional("$.vars.missing", "fallback"));
     }
 
     @DisplayName("DatabusContext：resolveMixedPath 替换 {{ $.xxx }} 片段")
     @Test
     public void contextShouldResolveMixedPath() {
         DatabusContext ctx = DatabusContext.empty();
-        ctx.write("$.user.name", "alice");
-        ctx.write("$.user.age", 30);
-        String result = ctx.resolveMixedPath("name={{ $.user.name }},age={{ $.user.age }}");
+        ctx.write("$.vars.user.name", "alice");
+        ctx.write("$.vars.user.age", 30);
+        String result = ctx.resolveMixedPath("name={{ $.vars.user.name }},age={{ $.vars.user.age }}");
         assertEquals("name=alice,age=30", result);
     }
 
@@ -89,12 +115,12 @@ public class DatabusEngineSkeletonTest {
     @Test
     public void contextResolveShouldDispatchByType() {
         DatabusContext ctx = DatabusContext.empty();
-        ctx.write("$.user.name", "alice");
+        ctx.write("$.vars.user.name", "alice");
 
         // 整字段表达式 → 读取（保留原类型）
-        assertEquals("alice", ctx.resolve("{{ $.user.name }}"));
+        assertEquals("alice", ctx.resolve("{{ $.vars.user.name }}"));
         // 嵌入表达式 → 片段替换
-        assertEquals("hi-alice", ctx.resolve("hi-{{ $.user.name }}"));
+        assertEquals("hi-alice", ctx.resolve("hi-{{ $.vars.user.name }}"));
         // 无标记字面量 → 原样返回
         assertEquals(123, ctx.resolve(123));
     }
@@ -103,9 +129,9 @@ public class DatabusEngineSkeletonTest {
     @Test
     public void contextShouldWriteAndReadArray() {
         DatabusContext ctx = DatabusContext.empty();
-        ctx.write("$.items[0].id", 1);
-        ctx.write("$.items[1].id", 2);
-        List<Map<String, Object>> items = ctx.read("$.items", new TypeRef<List<Map<String, Object>>>() {
+        ctx.write("$.vars.items[0].id", 1);
+        ctx.write("$.vars.items[1].id", 2);
+        List<Map<String, Object>> items = ctx.read("$.vars.items", new TypeRef<List<Map<String, Object>>>() {
         });
         assertEquals(2, items.size());
         assertEquals(1, items.get(0).get("id"));
@@ -131,11 +157,12 @@ public class DatabusEngineSkeletonTest {
         assertEquals("ctxRead", result.getSteps().get(1).getNodeId());
         assertTrue(result.getSteps().get(1).isSuccess());
 
-        // 上下文快照应包含节点写入的数据
+        // 上下文快照应包含节点写入的数据（新根区：$.nodes.<节点标识>.<字段>）
         String contextJson = result.getContextJson();
         assertNotNull(contextJson);
+        assertTrue(contextJson.contains("\"nodes\""), "上下文应包含节点产出根区");
         assertTrue(contextJson.contains("hello-databus"), "上下文应包含 ctxWrite 写入的 greeting");
-        assertTrue(contextJson.contains("greeting=hello-databus"), "上下文应包含 ctxRead 回写的混合路径结果");
+        assertTrue(contextJson.contains("greeting=hello-databus"), "上下文应包含 ctxRead 回写的拼接结果");
     }
 
     @DisplayName("DatabusExecutor：失败链路返回失败结果与错误信息")
@@ -154,7 +181,7 @@ public class DatabusEngineSkeletonTest {
         assertNotNull(result.getSteps().get(1).getErrorMessage());
     }
 
-    @DisplayName("DatabusExecutor：请求数据被初始化为上下文根节点")
+    @DisplayName("DatabusExecutor：请求数据被初始化为变量区 $.vars")
     @Test
     public void executorShouldInitContextFromRequestData() {
         Map<String, Object> request = Map.of("orderId", "ORD-001", "amount", 99.5);
@@ -162,7 +189,7 @@ public class DatabusEngineSkeletonTest {
         logExecutionDetail(result);
 
         assertTrue(result.isSuccess());
-        // 请求数据 + 节点写入的数据都应在上下文中
+        // 请求数据落入变量区，节点写入落入产出区
         String contextJson = result.getContextJson();
         assertTrue(contextJson.contains("ORD-001"), "上下文应包含请求数据 orderId");
         assertTrue(contextJson.contains("hello-databus"), "上下文应包含节点写入数据");

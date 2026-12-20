@@ -106,10 +106,17 @@ public class DatabusExecutor {
         DatabusChain chain = chainMapper.selectOne(Wrappers.<DatabusChain>lambdaQuery()
             .eq(DatabusChain::getChainCode, chainId));
         if (chain != null) {
-            InputParamValidator.validateRequired(chain.getInputParams(), requestData);
+            if (chain.getVariables() != null && !chain.getVariables().isEmpty()) {
+                InputParamValidator.validateRequiredVariables(chain.getVariables(), requestData);
+            } else {
+                InputParamValidator.validateRequired(chain.getInputParams(), requestData);
+            }
         }
 
         DatabusContext context = DatabusContext.fromObject(requestData);
+        if (chain != null) {
+            context.bindVariables(chain.getVariables());
+        }
         injectConnections(context);
         // 挂执行追踪牌（执行记录落库的唯一入口信号，设计档 §4.3）：
         // 按链路 log_level 决定档位，OFF 不挂；链路查不到也挂 BASIC 牌留失败总账；
@@ -176,6 +183,15 @@ public class DatabusExecutor {
      */
     public DatabusExecutionResult executeByEl(String elStr, Object requestData, CmpProperty jsonEl,
                                               String runtimeChainIdOverride) {
+        return executeByEl(elStr, requestData, jsonEl, runtimeChainIdOverride, null);
+    }
+
+    /**
+     * 指定运行时 chainId 与变量清单的试运行：变量清单用于试运行现场的声明式绑定。
+     */
+    public DatabusExecutionResult executeByEl(String elStr, Object requestData, CmpProperty jsonEl,
+                                              String runtimeChainIdOverride,
+                                              java.util.List<org.dromara.databus.el.bean.ChainVariable> variables) {
         String executionId = generateExecutionId();
         // 计时口径：起点放在 execute2Resp 之前，costTime 是数据总线端到端耗时
         // （含上下文初始化 + 连接查库注入），不是纯 LiteFlow 引擎耗时——
@@ -188,6 +204,7 @@ public class DatabusExecutor {
         // 已含脚本 nodeId（validate 会查 FlowBus.getNodeMap，未注册的 nodeId 会校验失败）。
 
         DatabusContext context = DatabusContext.fromObject(requestData);
+        context.bindVariables(variables);
         injectConnections(context);
         // 试运行不落执行记录：只校验文件描述符归属与可用性，文件保留临时 TTL
         fileBindingService.bind(requestData, null);

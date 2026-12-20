@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.databus.component.config.ForLoopConfig;
 import org.dromara.databus.component.schema.annotation.DatabusCmp;
+import org.dromara.databus.component.schema.annotation.DatabusOut;
 import org.dromara.databus.component.schema.enums.NodeTypeKind;
 import org.dromara.databus.context.DatabusContext;
 
@@ -25,7 +26,11 @@ import org.dromara.databus.context.DatabusContext;
 @DatabusCmp(
     code = "forLoop", name = "计数循环组件", icon = "ph:number-circle-one", color = "#67c23a",
     description = "FOR 算子条件位：count 填循环次数（整数或 {{ $.路径 }} 表达式），体内用 $i 引用当前轮下标；indexVar 可自定义下标名",
-    nodeType = NodeTypeKind.FOR, cfg = ForLoopConfig.class, sort = 40
+    nodeType = NodeTypeKind.FOR, cfg = ForLoopConfig.class, sort = 40,
+    outputs = {
+        @DatabusOut(name = "序号", type = "number", description = "当前轮序号（从 0 开始）"),
+        @DatabusOut(name = "元素", type = "object", description = "当前遍历到的元素（计数循环无元素，取值为空）")
+    }
 )
 public class ForLoopComponent extends NodeForComponent {
 

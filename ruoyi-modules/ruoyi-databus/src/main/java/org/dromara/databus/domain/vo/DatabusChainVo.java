@@ -4,6 +4,7 @@ import io.github.linpeilie.annotations.AutoMapper;
 import lombok.Data;
 import org.dromara.databus.domain.DatabusChain;
 import org.dromara.databus.el.bean.ChainInputParam;
+import org.dromara.databus.el.bean.ChainVariable;
 import org.dromara.databus.el.bean.CmpProperty;
 
 import java.io.Serial;
@@ -78,6 +79,11 @@ public class DatabusChainVo implements Serializable {
      * 链路入参登记表（编辑器据此渲染登记弹窗、试运行预填默认值）
      */
     private List<ChainInputParam> inputParams;
+
+    /**
+     * 变量清单（编辑器变量面板渲染、试运行按 INPUT 变量预填默认值与必填校验）
+     */
+    private List<ChainVariable> variables;
 
     /**
      * 归属类型（SYSTEM 系统资源 / USER 用户资源；AI 写工具据此区分「系统链路只能治理角色改」）

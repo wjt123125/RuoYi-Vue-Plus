@@ -80,4 +80,11 @@ public @interface DatabusCmp {
      * 形态②（javax-pro 脚本件，第二步）固定寻找脚本类内嵌的同名 Cfg，允许缺省。
      */
     Class<?> cfg() default void.class;
+
+    /**
+     * 产出字段清单（节点会写到 {@code $.nodes.<节点标识>.<字段>} 的字段）。
+     * <p>
+     * 每种类型限 string / number / boolean / object / array；前端、静态校验、AI 填参读这一份声明。
+     */
+    DatabusOut[] outputs() default {};
 }

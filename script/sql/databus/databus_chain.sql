@@ -19,6 +19,7 @@ create table databus_chain (
     cmp_property      text            default null               comment '画布逻辑组件树 JSON（CmpProperty 序列化，EL 权威源的输入；发布时据此提取脚本节点推 lf_script）',
     log_level         varchar(16)     default 'BASIC'            comment '执行记录档位（OFF/BASIC/FULL，默认 BASIC；OFF 不落库，BASIC 仅执行级，FULL 含节点级每步 IO）',
     input_params      text            default null               comment '链路入参登记表 JSON（ChainInputParam 列表：路径/类型/默认值/必填，2026-09-27 增）',
+    variables         text            default null               comment '变量清单 JSON（ChainVariable 列表：名字/类型/来源 INPUT|BIND|COMPUTED/绑定源/必填/默认值）',
     directory_id      bigint(20)      default null               comment '所属目录id（null=未归组，链路工作台树兜底为未归组虚拟节点；2026-10-08 增）',
     source_chain_id   bigint(20)     default null               comment '市场安装fork品溯源：源链id（NULL=原生链；链路安装全fork级联副本记源链，撞名复用判同源用，2026-10-23 增 decisions §十四-2）',
     is_template       char(1)         default '0'                comment '是否精选模板（0否 1是，2026-09-30 增；模板恒为草稿，不可发布）',

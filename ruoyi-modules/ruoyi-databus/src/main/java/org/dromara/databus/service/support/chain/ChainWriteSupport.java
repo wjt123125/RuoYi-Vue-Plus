@@ -21,6 +21,7 @@ import org.dromara.databus.mapper.DatabusChainMapper;
 import org.dromara.databus.mapper.DatabusInstallMapper;
 import org.dromara.databus.mapper.DatabusMarketItemMapper;
 import org.dromara.databus.service.support.schedule.ChainScheduleCleanupSupport;
+import org.dromara.databus.validation.ReferenceValidator;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
@@ -74,6 +75,9 @@ public class ChainWriteSupport {
         validateChainCodeUnique(bo);
         validateLogLevel(bo.getLogLevel());
         InputParamValidator.validateDefs(bo.getInputParams());
+        InputParamValidator.validateVariableDefs(bo.getVariables());
+        // 保存期引用静态校验：根区/可达性/字段存在/变量存在硬查，类型不匹配只警告
+        ReferenceValidator.validateForSave(bo.getCmpProperty(), bo.getVariables());
         DatabusChain add = MapstructUtils.convert(bo, DatabusChain.class);
         add.setId(null);
         add.setVersion(DRAFT_VERSION);
@@ -116,6 +120,9 @@ public class ChainWriteSupport {
         validateChainCodeUnique(bo);
         validateLogLevel(bo.getLogLevel());
         InputParamValidator.validateDefs(bo.getInputParams());
+        InputParamValidator.validateVariableDefs(bo.getVariables());
+        // 保存期引用静态校验：根区/可达性/字段存在/变量存在硬查，类型不匹配只警告
+        ReferenceValidator.validateForSave(bo.getCmpProperty(), bo.getVariables());
         DatabusChain update = MapstructUtils.convert(bo, DatabusChain.class);
         // 版本/状态不接受编辑接口修改（发布流转走独立接口）；
         // 模板标记同理——标记/取消走模板专用端点，通用编辑不触碰三字段（updateById 默认不更新 null）

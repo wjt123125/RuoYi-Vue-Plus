@@ -30,10 +30,10 @@ import java.lang.reflect.Constructor;
     color = "#f56c6c",
     group = "other",
     sort = 50,
-    description = "测试用故障制造机：按异常类名（常量或 {{ $.路径 }}）反射抛出异常，配合 CATCH 验证异常兜底链；生产链路勿用",
+    description = "测试用故障制造机：按异常类名（常量或 {{ $.nodes.<节点>.<字段> }}）反射抛出异常，配合 CATCH 验证异常兜底链；生产链路勿用",
     cfg = ExceptionThrowerConfig.class,
     dataExample = """
-        {"exceptionClass":"{{ $.exceptionClass }}","message":"模拟参数校验失败"}
+        {"exceptionClass":"{{ $.vars.exceptionClass }}","message":"模拟参数校验失败"}
         """
 )
 public class ExceptionThrowerComponent extends DatabusNodeComponent {

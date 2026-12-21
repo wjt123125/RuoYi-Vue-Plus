@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * <p>
  * 实现规矩：
  * <ul>
- *     <li>JSONPath 不交给引擎：先把表达式里的 {@code {{ $.路径 }}} 片段按上下文求值，
+ *     <li>JSONPath 不交给引擎：先把表达式里的 {@code {{ $.nodes.<节点>.<字段> }}} 片段按上下文求值，
  *     替换成绑定变量（{@code __p0} 等）再喂给 QLExpress；</li>
  *     <li>安全：开启禁反射 / 禁危险方法 / 禁危险构造开关，只注册白名单函数
  *     （{@link ExpressionFunctions}）；</li>
@@ -37,7 +37,7 @@ public class ExpressionEngine {
     /** 默认求值超时（毫秒） */
     public static final long DEFAULT_TIMEOUT_MS = 3000L;
 
-    /** 路径片段标记：{{ $.路径 }} */
+    /** 路径片段标记：{{ $.nodes.<节点>.<字段> }} */
     private static final Pattern PATH_MARKER = Pattern.compile("\\{\\{(.*?)}}", Pattern.DOTALL);
 
     private final ExpressRunner runner;
@@ -64,7 +64,7 @@ public class ExpressionEngine {
     /**
      * 只做语法校验（编译期检查，不执行、不读上下文），合法返回 null，不合法返回原因。
      * <p>
-     * 调用方需先把表达式里的 {@code {{ $.路径 }}} 片段替换成占位变量名（如 {@code __p0}）。
+     * 调用方需先把表达式里的 {@code {{ $.nodes.<节点>.<字段> }}} 片段替换成占位变量名（如 {@code __p0}）。
      */
     public String validateSyntax(String expression) {
         if (expression == null || expression.isBlank()) {
@@ -91,7 +91,7 @@ public class ExpressionEngine {
     }
 
     /**
-     * 把表达式里的 {@code {{ $.路径 }}} 片段逐个求值，替换成引擎变量名（{@code __p0}、{@code __p1}…）。
+     * 把表达式里的 {@code {{ $.nodes.<节点>.<字段> }}} 片段逐个求值，替换成引擎变量名（{@code __p0}、{@code __p1}…）。
      * <p>
      * 路径求值失败（路径不存在 / 来源节点未执行）直接抛出，快速失败。
      */

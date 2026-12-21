@@ -29,7 +29,7 @@ import static org.dromara.databus.constant.AlertConstants.STATUS_DISPATCHED;
  * 执行入参 = 告警事件 JSON 打底，params 逐键求值后 putIfAbsent 合并进根部——
  * <b>事件字段优先</b>，params 只补空位，永不能覆盖 recordId/ruleName 等审计字段；
  * 省略 params 时入参即整份 {@link AlertEvent}（数据树根），与旧契约一致。
- * 参数值支持 {@code {{ $.路径 }}} 模板（对事件求值：整字段单表达式保留原始类型，
+ * 参数值支持 {@code {{ $.ruleName }}} 模板（对事件求值：整字段单表达式保留原始类型，
  * 嵌入式拼接字符串；路径不存在按 PathResolver 语义原样保留，不中断）。
  * 借此任何声明了 input_params 的既有链路都能直接复用为通知链（如 sendMail 自测链），
  * 收件人这类「规则的属性」由规则侧 params 携带，不必写进链定义。

@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  * <ol>
  *     <li>替换内置变量 {@code {{_executionId}} / {{_nodeId}} / {{_chainCode}} / {{_now}}}
  *     （允许花括号内有空格），缺失时用空串，不算错误；</li>
- *     <li>替换数据空间表达式 {@code {{ $.path }}}，逐个交给
+ *     <li>替换数据空间表达式 {@code {{ $.nodes.<节点>.<字段> }}}，逐个交给
  *     {@link DatabusContext#resolve(Object)} 求值。</li>
  * </ol>
  * 内置变量先替换掉，后续路径正则只匹配 {@code $} 开头，不会被误伤。
@@ -37,7 +37,7 @@ public class PromptRenderer {
     private static final Pattern BUILTIN_PATTERN = Pattern.compile("\\{\\{\\s*(_[A-Za-z0-9_]+)\\s*}}");
 
     /**
-     * 数据空间表达式：{{ $.a.b }}，内部不允许再出现花括号。
+     * 数据空间表达式：{{ $.nodes.<节点>.<字段> }}，内部不允许再出现花括号。
      */
     private static final Pattern PATH_PATTERN = Pattern.compile("\\{\\{\\s*(\\$[^{}]*?)\\s*}}");
 

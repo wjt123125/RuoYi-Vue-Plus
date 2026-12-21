@@ -209,7 +209,7 @@ public class AgentChainRunFileSupport {
      * 把描述符写入 payload 的指定路径；目标为数组时追加。
      *
      * @param root       上下文根
-     * @param rawPath    路径，如 $.files、$.file、$.files[]
+     * @param rawPath    payload 根路径，如 $.files、$.file、$.files[]
      * @param descriptor 文件描述符
      */
     private static void inject(Map<String, Object> root, String rawPath, Map<String, Object> descriptor) {

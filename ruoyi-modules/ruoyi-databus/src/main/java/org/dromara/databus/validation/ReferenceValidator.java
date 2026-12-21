@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
  *     <li>变量存在：{@code $.vars.x} 的 x 必须在变量清单里；绑定/计算来源节点必须可达（穿透绑定查可达）；</li>
  *     <li>类型匹配：只在类型不一致时给警告，不拦截。</li>
  * </ol>
- * 表达式片段（含运算符的 {@code {{ }}}）先抽 {@code $.路径} 片段走同一套检查，再用 QLExpress 做语法校验。
+ * 表达式片段（含运算符的 {@code {{ }}}）先抽 {@code $.nodes.<节点>.<字段>} 片段走同一套检查，再用 QLExpress 做语法校验。
  *
  * @author databus
  */
@@ -437,7 +437,7 @@ public class ReferenceValidator {
     }
 
     /**
-     * 表达式校验：抽出其中的 $.路径 片段逐条走 AST 校验，再把路径换成占位变量做 QLExpress 语法检查。
+     * 表达式校验：抽出其中的 $.nodes.<节点>.<字段> 片段逐条走 AST 校验，再把路径换成占位变量做 QLExpress 语法检查。
      */
     private void validateExpression(String expression, String owner, Set<String> visible, Ctx ctx) {
         Matcher matcher = PATH_TOKEN.matcher(expression);

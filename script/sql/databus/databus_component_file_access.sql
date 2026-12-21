@@ -58,7 +58,7 @@ deallocate prepare file_info_guard_stmt;
 update databus_component
 set script_body = @file_upload_src,
     script_lang = 'java',
-    description = '按文件引用路径取文件清单，本地 sha256 复核后上传到 BO 记录附件字段，结果存 $.数据空间.files',
+    description = '按文件引用路径取文件清单，本地 sha256 复核后上传到 BO 记录附件字段，结果写入本节点产出区 files',
     version = version + 1,
     update_time = now()
 where id = 1762000000001000017
@@ -78,7 +78,7 @@ where id = 1762000000001000017;
 update databus_component
 set script_body = @file_download_src,
     script_lang = 'java',
-    description = '按 boId + 附件字段名读取 BO 记录全部文件，落文件台账后结果存 $.数据空间.files（可直接接上传组件）',
+    description = '按 boId + 附件字段名读取 BO 记录全部文件，落文件台账后结果写入本节点产出区 files（可直接接上传组件）',
     version = version + 1,
     update_time = now()
 where id = 1762000000001000018

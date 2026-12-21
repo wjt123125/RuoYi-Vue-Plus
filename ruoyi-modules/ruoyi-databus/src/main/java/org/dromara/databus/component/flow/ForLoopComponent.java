@@ -25,7 +25,7 @@ import org.dromara.databus.context.DatabusContext;
 @LiteflowComponent("forLoop")
 @DatabusCmp(
     code = "forLoop", name = "计数循环组件", icon = "ph:number-circle-one", color = "#67c23a",
-    description = "FOR 算子条件位：count 填循环次数（整数或 {{ $.路径 }} 表达式），体内用 {{ $.nodes.循环标识.序号 }} 引用当前轮下标",
+    description = "FOR 算子条件位：count 填循环次数（整数或 {{ $.nodes.<节点>.<字段> }} 表达式），体内用 {{ $.nodes.循环标识.序号 }} 引用当前轮下标",
     nodeType = NodeTypeKind.FOR, cfg = ForLoopConfig.class, sort = 40,
     outputs = {
         @DatabusOut(name = "序号", type = "number", description = "当前轮序号（从 0 开始）"),
@@ -53,7 +53,7 @@ public class ForLoopComponent extends NodeForComponent {
     }
 
     /**
-     * 解析循环次数：数字常量 / 数字字符串 / {@code {{ $.路径 }}} 表达式求值（数字）。
+     * 解析循环次数：数字常量 / 数字字符串 / {@code {{ $.nodes.<节点>.<字段> }}} 表达式求值（数字）。
      */
     private int resolveCount(Object raw, DatabusContext ctx) {
         if (raw instanceof Number number) {

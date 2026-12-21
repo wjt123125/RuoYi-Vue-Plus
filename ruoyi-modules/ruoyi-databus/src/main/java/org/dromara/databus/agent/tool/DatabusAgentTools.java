@@ -376,18 +376,18 @@ public class DatabusAgentTools {
      * 一律不回传，模型只拿 success / costMs / nodeErrors 做自纠。
      *
      * @param chainId     要试跑的草稿链路 id
-     * @param payloadJson 试跑入参 JSON，作为上下文根 $
+     * @param payloadJson 试跑入参 JSON（并入上下文变量区 $.vars）
      * @return JSON 结果
      */
     @AgentToolStep(title = "试跑链路")
     @Tool(name = TOOL_CHAIN_RUN, description = "对草稿链路发起一次试跑：按已存结构生成 EL 并真实执行，"
         + "返回 success、costMs、节点级错误 nodeErrors（含 nodeName 与错误原因）、输出片段 output 与断言结果 checks。"
-        + "payloadJson 是试跑入参 JSON，作为上下文根 $；不传按空入参跑。"
-        + "outputPaths 是 JSONPath 数组字符串（如 [\"$.user.id\"]），只回这些路径的值；不传则回上下文各顶层字段摘要。"
+        + "payloadJson 是试跑入参 JSON（并入上下文变量区 $.vars）；不传按空入参跑。"
+        + "outputPaths 是 JSONPath 数组字符串（如 [\"$.vars.user.id\", \"$.nodes.<节点>.<字段>\"]），只回这些路径的值；不传则回上下文各顶层字段摘要。"
         + "files 是文件入参数组，每项 {path, attachmentId 或 fileId}：attachmentId 取自当前会话附件，fileId 为已有运行文件；"
-        + "path 指向入参字段（如 $.files），目标为数组时自动追加。文件以 {\"$file\":\"id\"} 描述符进入上下文，"
+        + "path 指 payloadJson 的入参字段（如 $.files），目标为数组时自动追加。文件以 {\"$file\":\"id\"} 描述符进入上下文，"
         + "字节不会进入模型上下文；返回的 files 只有文件名、大小与下载地址。"
-        + "expect 是断言数组字符串（如 [{\"path\":\"$.count\",\"op\":\"gte\",\"value\":1}]），只做判定不落库。"
+        + "expect 是断言数组字符串（如 [{\"path\":\"$.vars.count\",\"op\":\"gte\",\"value\":1}]），只做判定不落库。"
         + "执行前受会话审批模式约束：需要审批时返回 errorType=REQUIRE_APPROVAL，确认卡片会由前端展示，"
         + "你只需简短说一句「需要你确认」，不要复述影响清单、不要用文字再问一遍；"
         + "userConfirmed 必须对应本轮收到的【卡片回执】，自行判断传 true 会被拒绝。"
@@ -396,11 +396,11 @@ public class DatabusAgentTools {
         + "不返回整包日志和上下文快照。身份由服务端会话绑定，不要传 userId 之类的身份参数。")
     public String chainRun(
         @ToolParam(description = "要试跑的草稿链路 id") Long chainId,
-        @ToolParam(description = "试跑入参 JSON，作为上下文根 $；不传按空入参跑", required = false) String payloadJson,
+        @ToolParam(description = "试跑入参 JSON（并入上下文变量区 $.vars）；不传按空入参跑", required = false) String payloadJson,
         @ToolParam(description = "是否已得到用户明确同意（用户回复确认后再传 true）", required = false) Boolean userConfirmed,
         @ToolParam(description = "要回传的输出路径，JSONPath 数组字符串；不传回上下文摘要", required = false) String outputPaths,
         @ToolParam(description = "期望断言，JSON 数组字符串 [{path,op,value}]，只判定不落库", required = false) String expect,
-        @ToolParam(description = "文件入参数组 [{path, attachmentId 或 fileId}]；path 如 $.files，数组路径自动追加",
+        @ToolParam(description = "文件入参数组 [{path, attachmentId 或 fileId}]；path 为 payloadJson 内路径如 $.files，数组路径自动追加",
             required = false) List<AgentChainRunFileSupport.FileInput> files) {
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("chainId", chainId);
@@ -481,8 +481,8 @@ public class DatabusAgentTools {
         @ToolParam(description = "物料面板分组 key（flow/sequence/branch/loop/other/subflow/business），可空", required = false) String groupName,
         @ToolParam(description = "组件描述", required = false) String description,
         @ToolParam(description = "试运行入参登记表 JSON 数组，强烈建议填：把组件试运行用的入参按 "
-            + "[{\"path\":\"$.name\",\"type\":\"text\",\"defaultValue\":\"张三\",\"required\":true}] 登记，"
-            + "path 是请求根 $ 下的路径；不传或传 [] 表示不登记。", required = false) String inputParams,
+            + "[{\"path\":\"$.vars.name\",\"type\":\"text\",\"defaultValue\":\"张三\",\"required\":true}] 登记，"
+            + "path 是变量区 $.vars 下的路径；不传或传 [] 表示不登记。", required = false) String inputParams,
         @ToolParam(description = "已有草稿的组件 id；传了就更新该草稿，不传则新建", required = false) Long componentId) {
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("componentCode", componentCode);

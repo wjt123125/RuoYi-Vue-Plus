@@ -61,7 +61,7 @@ public @interface DatabusProp {
 
     /**
      * 仅 KEY_VALUE_MAP 使用：Map 值的表达式角色（如 dataPatch.patch、httpRequest.headers
-     * 的叶子值可以是 {@code {{ $.路径 }}} 表达式，标 DATA）。键恒为文本，无 keyExprRole。
+     * 的叶子值可以是 {@code {{ $.nodes.<节点>.<字段> }}} 表达式，标 DATA）。键恒为文本，无 keyExprRole。
      */
     ExprRole valueExprRole() default ExprRole.LITERAL;
 

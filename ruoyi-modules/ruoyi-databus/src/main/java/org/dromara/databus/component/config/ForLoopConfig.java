@@ -29,8 +29,8 @@ public class ForLoopConfig {
      */
     @DatabusProp(
         label = "循环次数", required = true, widget = WidgetKind.JSON, exprRole = ExprRole.DATA, order = 1,
-        placeholder = "3 或 {{ $.路径 }}",
-        description = "整数常量（JSON 高级模式写数字）或 {{ $.路径 }} 表达式；0 表示循环体零次执行，不允许负数"
+        placeholder = "3 或 {{ $.nodes.<节点>.<字段> }}",
+        description = "整数常量（JSON 高级模式写数字）或 {{ $.nodes.<节点>.<字段> }} 表达式；0 表示循环体零次执行，不允许负数"
     )
     private Object count;
 }

@@ -22,7 +22,7 @@ import java.util.List;
 public class SwitchRouteConfig {
 
     /**
-     * 判断值表达式（要数据，{@code {{ $.路径 }}}，resolve 求值）：取出实际值逐条与 {@link CaseRoute#getValue()} 比较。
+     * 判断值表达式（要数据，{@code {{ $.nodes.<节点>.<字段> }}}，resolve 求值）：取出实际值逐条与 {@link CaseRoute#getValue()} 比较。
      */
     private String source;
 
@@ -38,7 +38,7 @@ public class SwitchRouteConfig {
     public static class CaseRoute {
 
         /**
-         * 比较值：常量（字符串/数字/布尔），或 {@code {{ $.xxx }}} 表达式 /
+         * 比较值：常量（字符串/数字/布尔），或 {@code {{ $.nodes.<节点>.<字段> }}} 表达式 /
          * {@code $.nodes.<循环标识>.序号} 循环产出（执行前经上下文解析）。
          * 两个数字按数值比较（Integer 200 与 Long 200 视为相等）。
          */

@@ -40,7 +40,7 @@ import static org.dromara.databus.constant.ChainConstants.MAX_LOOP_DEPTH;
  * <p>
  * 内部持 jayway {@link DocumentContext}，根区是封闭集合：{@code $.nodes.<节点标识>.<字段>}（节点产出）与
  * {@code $.vars.<变量名>}（整条链的变量），其余根区读写一律拒绝。
- * 支持 {@code {{ $.path }}} 动态标记解析（整字段表达式保留原值类型，嵌入表达式片段替换），
+ * 支持 {@code {{ $.nodes.<节点>.<字段> }}} 动态标记解析（整字段表达式保留原值类型，嵌入表达式片段替换），
  * 这是数据总线参数绑定的特有需求，
  * LiteFlow 原生 {@code getContextValue}（基于 POJO 反射）不支持动态 JSON 文档。
  * <p>

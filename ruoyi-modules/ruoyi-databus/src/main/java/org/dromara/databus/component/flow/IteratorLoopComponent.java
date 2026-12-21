@@ -33,7 +33,7 @@ import java.util.Iterator;
 @LiteflowComponent("iteratorLoop")
 @DatabusCmp(
     code = "iteratorLoop", name = "迭代循环组件", icon = "ph:shuffle", color = "#67c23a",
-    description = "ITERATOR 算子条件位：source 填数组/集合表达式（{{ $.路径 }}），逐轮迭代；体内用 {{ $.nodes.循环标识.序号 }} 与 {{ $.nodes.循环标识.元素 }} 取当前轮下标与元素",
+    description = "ITERATOR 算子条件位：source 填数组/集合表达式（{{ $.nodes.<节点>.<字段> }}），逐轮迭代；体内用 {{ $.nodes.循环标识.序号 }} 与 {{ $.nodes.循环标识.元素 }} 取当前轮下标与元素",
     nodeType = NodeTypeKind.ITERATOR, cfg = IteratorLoopConfig.class, sort = 50,
     outputs = {
         @DatabusOut(name = "序号", type = "number", description = "当前轮序号（从 0 开始）"),
@@ -52,7 +52,7 @@ public class IteratorLoopComponent extends NodeIteratorComponent {
         // 先登记本层循环节点标识：超深校验早报错
         LoopSupport.registerLoopTag(this, ctx);
 
-        // source 为「要数据」字段：{{ $.路径 }} 由 resolve 取值；值为 null 仍按空集合 0 轮
+        // source 为「要数据」字段：{{ $.nodes.<节点>.<字段> }} 由 resolve 取值；值为 null 仍按空集合 0 轮
         Object source = ctx.resolve(cfg.getSource().trim());
         if (source == null) {
             ctx.reportStepSummary("数据源为空，0 项");

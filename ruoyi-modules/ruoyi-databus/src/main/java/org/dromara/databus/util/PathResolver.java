@@ -35,7 +35,7 @@ public final class PathResolver {
     /**
      * 整字段单表达式判定：trim 后恰为一个完整 {@code {{ ... }}，
      * group(1) 为表达式文本。非贪婪匹配，内容含 {@code }}} 时判否，
-     * 避免 {@code {{ $.a }} {{ $.b }}} 被误判（语法档 §4.2）。
+     * 避免 {@code {{ $.nodes.a.x }} {{ $.nodes.b.y }}} 被误判（语法档 §4.2）。
      */
     private static final Pattern WHOLE_EXPRESSION_PATTERN = Pattern.compile("^\\{\\{\\s*(.*?)\\s*}}$");
 

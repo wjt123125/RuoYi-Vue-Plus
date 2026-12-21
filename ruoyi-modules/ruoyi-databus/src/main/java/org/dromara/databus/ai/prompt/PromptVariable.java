@@ -5,7 +5,7 @@ package org.dromara.databus.ai.prompt;
  * <p>
  * 同一路径在模板中多次出现时只保留一条，{@link #chars} 为所有出现位置替换后字符数的累加。
  *
- * @param path  JSONPath 表达式（如 {@code $.http.body}）
+ * @param path  JSONPath 表达式（如 {@code $.nodes.http.body}）
  * @param chars 替换后字符数合计
  * @author databus
  */

@@ -7,11 +7,11 @@ import lombok.NoArgsConstructor;
 import java.util.Date;
 
 /**
- * 节点执行轨迹行（FULL 档节点明细的<b>纯数据</b>缓冲对象）。
+ * 节点执行轨迹行（节点级 IO 快照的<b>纯数据</b>对象）。
  * <p>
- * 由 {@code NodeStepResultCollector} 在节点 after 钩子里当场填充，追加进
- * {@link ExecutionTrace} 的线程安全队列，流程结束后由落库钩子批量转成
- * databus_execution_node 实体。
+ * 由 {@code NodeStepResultCollector} 在节点 after 钩子里当场填充，按节点登记进
+ * {@link ExecutionTrace} 的线程安全 Map（循环同节点多轮覆盖为最后一轮）；流程结束后
+ * 由落库钩子写入历史 FULL 节点明细（databus_execution_node）。
  * <p>
  * 红线：只存可序列化的纯数据，<b>禁止持有 NodeComponent/Slot/CmpStep 引用</b>——
  * WHEN 并行的工作线程来自公共线程池，引用残留会拖住整条执行对象图。
@@ -25,7 +25,7 @@ public class NodeTraceItem {
 
     /**
      * 节点实例id（取 CmpStep.refNode.nodeInstanceId，需开 enable-node-instance-id；
-     * 区分同一 nodeId 在链中的多次出现，循环多轮另靠 branchInfo 的 LOOP 轮次）
+     * 区分同一 nodeId 在链中的多次出现；循环多轮已按节点覆盖只留最后一轮，branchInfo 记该轮次）
      */
     private String nodeInstanceId;
 
@@ -40,12 +40,12 @@ public class NodeTraceItem {
     private String nodeType;
 
     /**
-     * 节点执行前数据树整树快照（before 钩子拍摄，after 消费）
+     * 节点输入快照：节点执行前上下文数据树（before 钩子拍摄，after 消费）
      */
     private String inputJson;
 
     /**
-     * 节点执行后 $.<tag> 数据空间快照（布尔组件记判定结果）
+     * 节点输出快照：节点执行后 {@code $.nodes.<tag>} 产出区快照（布尔组件记判定结果）
      */
     private String outputJson;
 

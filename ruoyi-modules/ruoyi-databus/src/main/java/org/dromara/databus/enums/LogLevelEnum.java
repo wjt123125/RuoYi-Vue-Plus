@@ -6,11 +6,11 @@ import lombok.Getter;
 /**
  * 数据总线链路执行记录档位（databus_chain.log_level）
  * <p>
- * 挂字典 databus_log_level，挂 RuoYi 字典系统。三档语义见设计文档 §5.4：
+ * 挂字典 databus_log_level，挂 RuoYi 字典系统。档位控制<b>历史执行记录</b>的留存：
  * <ul>
- *   <li>OFF 关闭：完全不落库，极致高吞吐场景</li>
- *   <li>BASIC 基础（默认）：执行级信息（入参/出参/状态/耗时/错误）</li>
- *   <li>FULL 完整：执行级 + 节点级每步 IO，关键链路/调试期</li>
+ *   <li>OFF 关闭：不写执行记录历史</li>
+ *   <li>BASIC 基础（默认）：仅执行级信息（入参/出参/状态/耗时/错误），不存节点级 IO</li>
+ *   <li>FULL 完整：执行级 + 节点级每步 IO，关键链路/调试期；局部调试读取 FULL 历史记录</li>
  * </ul>
  *
  * @author databus
@@ -20,7 +20,7 @@ import lombok.Getter;
 public enum LogLevelEnum {
 
     /**
-     * 关闭：完全不落库
+     * 关闭：不写执行记录历史
      */
     OFF("OFF", "关闭"),
 

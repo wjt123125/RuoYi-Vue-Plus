@@ -27,14 +27,14 @@ import java.util.List;
  * {@link CmpStep} 上（{@link StepResultPayload}），供<b>试运行结果弹窗</b>消费：
  * <ul>
  *     <li><b>人话摘要</b>：组件在 process 收尾时通过 DatabusContext 自报的一句话；</li>
- *     <li><b>数据明细</b>：该步数据空间 {@code $.<tag>} 子树的<b>当场</b> JSON 快照，
+ *     <li><b>数据明细</b>：该步节点产出区 {@code $.nodes.<tag>} 的<b>当场</b> JSON 快照，
  *     循环同一组件多轮执行时各保各的现场。</li>
  * </ul>
  * <p>
- * 2026-09-29 合并演化（设计档 §4.3）：同一 Bean 内新增<b>执行记录</b>分支——上下文挂了
- * {@link ExecutionTrace} 且为 FULL 档时，把节点行（类型/tag/状态/耗时/异常/分支/IO 快照）
- * 追加进追踪牌的线程安全缓冲，afterFlow 钩子一次性批量落库。不另注册第二个生命周期 Bean
- * （同接口多实现的回调顺序框架无保证）。BASIC 档与试运行（无牌）零额外开销。
+ * 同时承担<b>执行记录</b>采集：上下文挂了 {@link ExecutionTrace} 且为 FULL 档时，把节点行
+ * （类型/tag/状态/耗时/异常/分支/IO 快照）按节点写入追踪牌的线程安全 Map（循环同节点多轮
+ * 覆盖为最后一轮），afterFlow 钩子一次性落库。不另注册第二个生命周期 Bean（同接口多实现的
+ * 回调顺序框架无保证）。BASIC 档与试运行（无牌）不采集节点级 IO，零额外开销。
  * <p>
  * <b>为什么不直接在钩子里调 {@code cmp.setStepData()}</b>：2.16.3.1 源码中
  * {@code NodeComponent.execute()} 的 finally 顺序为 afterProcess(:163) →
@@ -59,7 +59,7 @@ public class NodeStepResultCollector implements PostProcessNodeExecuteLifeCycle 
             if (context == null) {
                 return;
             }
-            // 按当前节点探测到的循环深度对账 $i/$j/$k 索引表（进层/出层/逐轮刷新）
+            // 按当前节点探测到的循环深度刷新循环产出（进层登记/出层截断/逐轮刷新序号与元素）
             LoopSupport.syncBeforeNode(cmp, context);
             // FULL 档执行记录：拍节点执行前数据树整树快照（ThreadLocal 线程隔离，after 消费）
             ExecutionTrace trace = context.getExecutionTrace();
@@ -67,8 +67,8 @@ public class NodeStepResultCollector implements PostProcessNodeExecuteLifeCycle 
                 trace.captureInput(context.toJsonString());
             }
         } catch (Exception ex) {
-            // 观测/索引逻辑任何异常都只记录，绝不影响业务执行
-            log.error("[databus] 循环索引同步失败 nodeId={}", cmp.getNodeId(), ex);
+            // 观测/循环状态同步任何异常都只记录，绝不影响业务执行
+            log.error("[databus] 循环产出同步失败 nodeId={}", cmp.getNodeId(), ex);
         }
     }
 
@@ -104,10 +104,10 @@ public class NodeStepResultCollector implements PostProcessNodeExecuteLifeCycle 
                     ChainDepthTracker.currentDepth(), ChainDepthTracker.currentChainId()));
             }
 
-            // FULL 档执行记录：追加节点轨迹行（WHEN 并发安全队列），试运行/ BASIC 档无牌不进
+            // FULL 档执行记录：按节点登记轨迹行（WHEN 并发安全 Map，循环多轮覆盖为最后一轮）
             ExecutionTrace trace = context.getExecutionTrace();
             if (trace != null && trace.isFull()) {
-                trace.appendNode(toTraceRow(cmp, e, currentStep, detailJson,
+                trace.putNode(toTraceRow(cmp, e, currentStep, detailJson,
                     trace.consumeInput(), booleanResult));
             }
         } catch (Exception ex) {
@@ -124,7 +124,8 @@ public class NodeStepResultCollector implements PostProcessNodeExecuteLifeCycle 
         NodeTraceItem row = new NodeTraceItem();
         // 实例 id 统一取 refNode 通道：真实 id 由框架在开 enable-node-instance-id 时挂到 Node 上；
         // 2.16.3.1 起 CmpStep.setRefNode 已把该 id 同步到 CmpStep 自身（getter 复活），两通道等价，
-        // 此处保持 refNode 写法不变。未开开关或动态建链时为 null（列可空，循环多轮另靠 branch_info 的 LOOP 轮次区分）
+        // 此处保持 refNode 写法不变。未开开关或动态建链时为 null（列可空；循环多轮按节点只留最后一轮，
+        // branch_info 的 LOOP 轮次标记最后一轮）
         row.setNodeInstanceId(currentStep != null && currentStep.getRefNode() != null
             ? currentStep.getRefNode().getNodeInstanceId()
             : null);
@@ -160,7 +161,7 @@ public class NodeStepResultCollector implements PostProcessNodeExecuteLifeCycle 
      * </ul>
      * 注意：Slot 的 getIfResult/getSwitchResult 键是 {@code getMetaValueKey()}
      * （组件实现类名，非 tag），外部包拿不到 protected 的键，必须走组件公开方法
-     * （2026-09-29 源码核实，按 tag 直取恒为 null）。
+     * （按 tag 直取恒为 null）。
      * <ul>
      *     <li>循环体内节点再追加 {@code LOOP=<轮次>}，取 CmpStep.loopIndex（0 基）。</li>
      * </ul>

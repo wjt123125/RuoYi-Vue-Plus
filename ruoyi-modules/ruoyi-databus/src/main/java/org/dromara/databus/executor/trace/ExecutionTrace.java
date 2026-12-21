@@ -3,29 +3,31 @@ package org.dromara.databus.executor.trace;
 import lombok.Getter;
 import org.dromara.common.mybatis.utils.IdGeneratorUtil;
 import org.dromara.databus.enums.LogLevelEnum;
-import org.dromara.databus.enums.TriggerSourceEnum;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 执行追踪牌：一次正式执行一块，由 {@code DatabusExecutor.execute()} 在开跑前挂上
- * DatabusContext，流程结束的 afterFlow 钩子里凭它落库（设计档 §4.3）。
+ * 执行追踪牌：一次正式执行一块，由 {@code DatabusExecutor} 在开跑前挂上
+ * DatabusContext，流程结束的 afterFlow 钩子里凭它落库。
  * <p>
  * 挂牌规则：
  * <ul>
- *     <li>按 chainCode 查到链路：读其 log_level，OFF 不挂牌（完全不落库）；</li>
+ *     <li>正式执行按 chainCode 查到链路且 log_level 非 OFF 才挂牌，档位决定历史记录写到哪一层：
+ *     BASIC 只写执行级总账，FULL 总账 + 按节点 IO；</li>
+ *     <li>OFF 不挂牌、不落库；</li>
  *     <li>链路查不到：挂 BASIC 牌（chainId 为空），照常执行让 LiteFlow 暴露 ChainNotFound，
  *     同时留一条失败总账；</li>
- *     <li>试运行（executeByEl）永远不挂牌。</li>
+ *     <li>试运行（executeByEl）不挂牌、不写执行记录历史。</li>
  * </ul>
  * <p>
  * 并发红线：WHEN 并行时节点 after 钩子在 CompletableFuture 工作线程并发触发，
- * {@link #nodeRows} 必须是线程安全队列（ArrayList 会丢数据）；allOf 的 join
- * 构成 happens-before，afterFlow 排空时数据必齐。
+ * {@link #nodeRows} 必须是线程安全 Map；按节点标识存取，循环同节点多轮后写覆盖前写
+ * （只留最后一轮）。allOf 的 join 构成 happens-before，afterFlow 排空时数据必齐。
  *
  * @author databus
  */
@@ -33,7 +35,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 public class ExecutionTrace {
 
     /**
-     * 执行记录id（databus_execution 主键，节点行外键；挂牌时用雪花算法预生成）
+     * 执行记录id（databus_execution 主键，雪花算法预生成）
      */
     private final Long recordId;
 
@@ -48,7 +50,7 @@ public class ExecutionTrace {
     private final String chainCode;
 
     /**
-     * 记录档位（BASIC/FULL；OFF 不会挂牌）
+     * 记录档位（BASIC/FULL）
      */
     private final String logLevel;
 
@@ -68,9 +70,10 @@ public class ExecutionTrace {
     private final String triggerSource;
 
     /**
-     * FULL 档节点行缓冲（WHEN 并发追加，afterFlow 单次排空）
+     * 节点级 IO 缓冲：按节点键（所属链 + 深度 + tag）存放，循环同节点多轮覆盖为最后一轮。
+     * 并发写用 ConcurrentHashMap，afterFlow 单次排空。
      */
-    private final Queue<NodeTraceItem> nodeRows = new ConcurrentLinkedQueue<>();
+    private final Map<String, NodeTraceItem> nodeRows = new ConcurrentHashMap<>();
 
     /**
      * 节点执行前整树快照：ThreadLocal 线程隔离（WHEN 并行线程各自一份），
@@ -79,8 +82,8 @@ public class ExecutionTrace {
      */
     private final ThreadLocal<String> inputSnapshot = new ThreadLocal<>();
 
-    private ExecutionTrace(Long recordId, Long chainId, String chainCode, String logLevel,
-                           String requestData, Date startTime, String triggerSource) {
+    ExecutionTrace(Long recordId, Long chainId, String chainCode, String logLevel,
+                   String requestData, Date startTime, String triggerSource) {
         this.recordId = recordId;
         this.chainId = chainId;
         this.chainCode = chainCode;
@@ -91,16 +94,7 @@ public class ExecutionTrace {
     }
 
     /**
-     * 开一块追踪牌（id 在挂牌时生成，保证总账主键与节点行外键执行前就已确定）。
-     * 触发来源缺省 MANUAL（页面手动/既有调用方）。
-     */
-    public static ExecutionTrace start(Long chainId, String chainCode, String logLevel,
-                                       String requestData, Date startTime) {
-        return start(chainId, chainCode, logLevel, requestData, startTime, TriggerSourceEnum.MANUAL.getCode());
-    }
-
-    /**
-     * 开一块追踪牌并指定触发来源（ALERT 渠道通知链用，评估据此排除）。
+     * 开一块正式执行追踪牌（id 在挂牌时生成，保证总账主键与节点行外键执行前就已确定）。
      */
     public static ExecutionTrace start(Long chainId, String chainCode, String logLevel,
                                        String requestData, Date startTime, String triggerSource) {
@@ -109,7 +103,7 @@ public class ExecutionTrace {
     }
 
     /**
-     * 是否 FULL 档（只有 FULL 采集节点明细与节点前快照）。
+     * 是否 FULL 档（历史记录带按节点 IO）。
      */
     public boolean isFull() {
         return LogLevelEnum.FULL.getCode().equals(logLevel);
@@ -132,22 +126,35 @@ public class ExecutionTrace {
     }
 
     /**
-     * 追加一行节点轨迹（多线程并发安全）。
+     * 按节点登记节点轨迹行（线程安全）：同节点后写覆盖前写，循环多轮只留最后一轮。
      */
-    public void appendNode(NodeTraceItem row) {
-        nodeRows.add(row);
+    public void putNode(NodeTraceItem row) {
+        if (row == null) {
+            return;
+        }
+        nodeRows.put(nodeKey(row), row);
     }
 
     /**
-     * 排空全部节点行（afterFlow 落库时调用一次；并发追加在此前已由 join 保证可见）。
+     * 排空全部节点行（afterFlow 落库时调用一次；并发写在此前已由 join 保证可见）。
+     * 按开始时间升序返回，保证界面展示顺序稳定；同时间按 tag 兜底排序。
      */
     public List<NodeTraceItem> drainNodes() {
-        List<NodeTraceItem> rows = new ArrayList<>();
-        NodeTraceItem row;
-        while ((row = nodeRows.poll()) != null) {
-            rows.add(row);
-        }
+        List<NodeTraceItem> rows = new ArrayList<>(nodeRows.values());
+        nodeRows.clear();
+        rows.sort(Comparator
+            .comparing(NodeTraceItem::getStartTime, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(NodeTraceItem::getTag, Comparator.nullsLast(Comparator.naturalOrder())));
         return rows;
+    }
+
+    /**
+     * 节点键：所属链 + 深度 + tag。循环同节点多轮 key 相同，自然覆盖为最后一轮。
+     */
+    private static String nodeKey(NodeTraceItem row) {
+        return (row.getOwnerChain() == null ? "" : row.getOwnerChain()) + "|"
+            + (row.getDepth() == null ? 0 : row.getDepth()) + "|"
+            + (row.getTag() == null ? "" : row.getTag());
     }
 
 }

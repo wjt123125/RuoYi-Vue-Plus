@@ -1,16 +1,15 @@
 -- ----------------------------
 -- 数据总线执行记录两表 databus_execution / databus_execution_node
--- 2026-09-29 按设计文档 §4.2/§4.3 定稿建表：
--- 审计（每步入参/出参/状态/耗时/分支）+ 重跑（入参原样留存）两个核心目的。
+-- 用于记录链路执行历史：审计（每步入参/出参/状态/耗时/分支）+ 重跑（入参原样留存）。
 -- 两表只增不改：无 del_flag 逻辑删除，过期数据由保留期清理任务物理删除
 -- （Spring @Scheduled，databus.execution.cleanup 配置，默认保留 30 天；POST /databus/execution/cleanup 手动触发）。
 -- 采集走「追踪牌 + LiteFlow 框架钩子」：
---   execute() 先查 databus_chain 按 log_level 决定档位（OFF 不挂牌、不落库），
---   BASIC 只写执行级总账，FULL 总账 + 节点级每步 IO；
+--   execute() 先查 databus_chain 按 log_level 决定历史记录：OFF 不写历史总账/节点行，
+--   BASIC 只写执行级总账，FULL 总账 + 按节点 IO（循环同节点多轮存最后一轮）；
 --   总账独立事务必达，节点明细尽力批量插入、失败只 warn 不连累总账。
--- 2026-10-15 databus_execution_node 增加 depth/owner_chain 两列：
+-- databus_execution_node.depth / owner_chain：
 --   子流程嵌套（CHAIN 引用）时节点明细区分层级——depth 主链步骤=0、子链按层递增，
---   owner_chain 记该步所属链编码；存量库升级见文件末尾「存量库升级」段。
+--   owner_chain 记该步所属链编码。
 -- ----------------------------
 
 -- ----------------------------
@@ -44,20 +43,21 @@ create table databus_execution (
 
 -- ----------------------------
 -- 节点级明细表（仅 FULL 档写入）
--- node_instance_id 取 CmpStep.getNodeInstanceId()，区分 FOR/ITERATOR 循环多轮同 tag 的多行；
+-- 每个节点只保留一行：循环同节点多轮覆盖为最后一轮，branch_info 记该轮次；
+-- node_instance_id 取 CmpStep.getNodeInstanceId()，区分同一 nodeId 在链中的多次出现；
 -- tag=组件实例 tag（数据空间名），node_type=LiteFlow 注册类型名（实例唯一性靠 tag）。
--- input_json/output_json 为数据树当场快照（slot.getInput/getOutput 普通组件恒空，不可用）；
+-- input_json/output_json 为节点执行前后当场快照（slot.getInput/getOutput 普通组件恒空，不可用）；
 -- branch_info 记分支/轮次（IF 真假、SWITCH 命中 case、循环第几轮）。
 -- ----------------------------
 drop table if exists databus_execution_node;
 create table databus_execution_node (
     id                bigint(20)      not null                  comment '主键id',
     execution_id      bigint(20)      not null                  comment '执行记录id（databus_execution.id）',
-    node_instance_id  varchar(64)     default null              comment '节点实例id（CmpStep.refNode.nodeInstanceId，需开 liteflow.enable-node-instance-id；区分同 nodeId 多次出现，循环多轮靠 branch_info 的 LOOP 轮次）',
+    node_instance_id  varchar(64)     default null              comment '节点实例id（CmpStep.refNode.nodeInstanceId，需开 liteflow.enable-node-instance-id；区分同 nodeId 多次出现，循环多轮按节点只留最后一轮，branch_info 记该轮次）',
     tag               varchar(100)    not null                  comment '节点 tag（组件实例标识/数据空间名）',
     node_type         varchar(64)     not null                  comment '组件注册类型名（httpRequest/condition/forLoop 等）',
-    input_json        longtext        default null              comment '节点执行前数据树快照（可缺省）',
-    output_json       longtext        default null              comment '节点执行后 $.<tag> 数据空间快照（布尔组件记判定结果）',
+    input_json        longtext        default null              comment '节点执行前上下文数据树快照（按节点存，循环同节点多轮存最后一轮）',
+    output_json       longtext        default null              comment '节点执行后 $.nodes.<tag> 产出区快照（布尔组件记判定结果）',
     status            varchar(16)     not null                  comment '节点状态（SUCCESS成功/FAILED失败）',
     error_msg         text            default null              comment '失败时错误信息',
     start_time        datetime        default null              comment '节点开始时间（CmpStep.startTime）',

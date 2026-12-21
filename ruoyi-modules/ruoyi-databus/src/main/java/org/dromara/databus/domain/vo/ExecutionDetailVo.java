@@ -9,7 +9,8 @@ import java.util.List;
 /**
  * 执行记录详情视图对象：执行级总账 + FULL 档节点明细行。
  * <p>
- * BASIC 档 {@link #nodes} 为空列表；FULL 档节点行按开始时间升序（循环多轮按时间自然排列）。
+ * BASIC 档 {@link #nodes} 为空列表；FULL 档按节点存（循环同节点多轮只留最后一轮），
+ * 节点行按开始时间升序。
  *
  * @author databus
  */

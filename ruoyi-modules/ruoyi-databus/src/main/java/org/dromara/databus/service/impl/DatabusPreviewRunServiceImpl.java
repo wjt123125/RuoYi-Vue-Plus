@@ -17,10 +17,9 @@ import org.dromara.databus.service.IDatabusPreviewRunService;
 import org.springframework.stereotype.Service;
 
 /**
- * 试运行服务唯一实现：六步与抽取前 Controller 行为逐字一致（§3.12）。
+ * 试运行服务唯一实现：生成 EL → 校验 → 静态引用校验 → 执行 → 汇总结果。
  * <p>
- * 试跑是临时现场，结果只回前端、不落库；需要复盘时由用户把结果卡片贴进对话，
- * 数据随消息快照保存在会话附件里，不额外建表。
+ * 试运行是临时现场，结果只回前端，不写 databus_execution 历史记录。
  *
  * @author databus
  */
@@ -68,13 +67,9 @@ public class DatabusPreviewRunServiceImpl implements IDatabusPreviewRunService {
 
             Object requestData = JsonCodec.parse(bo.getRequestJson());
             // 必填校验：默认值不注入试运行请求（前端已按默认值预填，这里只校验最终入参）；
-            // 有变量清单时按 INPUT 变量口径校验，否则沿用旧入参登记表路径口径
-            if (bo.getVariables() != null && !bo.getVariables().isEmpty()) {
-                InputParamValidator.validateRequiredVariables(bo.getVariables(), requestData);
-            } else {
-                InputParamValidator.validateRequired(bo.getInputParams(), requestData);
-            }
-            DatabusExecutionResult executionResult = databusExecutor.executeByEl(elStr, requestData, jsonEl, null,
+            // 按变量清单 INPUT 来源口径校验（变量名为入参 JSON 顶层键）
+            InputParamValidator.validateRequiredVariables(bo.getVariables(), requestData);
+            DatabusExecutionResult executionResult = databusExecutor.executeByEl(elStr, requestData, jsonEl,
                 bo.getVariables());
             return PreviewRunVo.executed(elStr, executionResult);
         } catch (Exception e) {

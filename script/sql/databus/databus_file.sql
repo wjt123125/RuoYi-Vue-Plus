@@ -53,7 +53,7 @@ create table databus_execution_file (
     execution_id    bigint(20)      not null                   comment '执行记录id（databus_execution.id）',
     file_id         bigint(20)      not null                   comment '文件id（databus_file.id）',
     direction       varchar(16)     not null                   comment '方向（INPUT执行入参/OUTPUT执行产物）',
-    path            varchar(500)    default null               comment '上下文路径（如 $.request.files[0]，仅首次绑定记录）',
+    path            varchar(500)    default null               comment '入参路径（如 $.files[0]，仅首次绑定记录）',
     create_time     datetime        default null               comment '创建时间',
     primary key (id),
     unique key uk_exec_file (execution_id, file_id, direction),

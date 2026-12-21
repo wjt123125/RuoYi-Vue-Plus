@@ -8,10 +8,10 @@ import java.util.List;
  * 选择路由组件（switchRoute）的节点参数。
  * <pre>
  * {
- *   "source": "{{ $.request.type }}",
+ *   "source": "{{ $.vars.type }}",
  *   "cases": [
  *     { "value": "A", "target": "caseA" },
- *     { "value": "{{ $.request.vipCode }}", "target": "caseB" }
+ *     { "value": "{{ $.vars.vipCode }}", "target": "caseB" }
  *   ]
  * }
  * </pre>
@@ -39,7 +39,7 @@ public class SwitchRouteConfig {
 
         /**
          * 比较值：常量（字符串/数字/布尔），或 {@code {{ $.xxx }}} 表达式 /
-         * {@code $i} 索引占位符（执行前经上下文解析）。
+         * {@code $.nodes.<循环标识>.序号} 循环产出（执行前经上下文解析）。
          * 两个数字按数值比较（Integer 200 与 Long 200 视为相等）。
          */
         private Object value;

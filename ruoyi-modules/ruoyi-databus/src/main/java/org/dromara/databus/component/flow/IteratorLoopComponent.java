@@ -21,8 +21,8 @@ import java.util.Iterator;
  * ITERATOR 算子的条件位节点：EL 形态
  * {@code ITERATOR(iteratorLoop.tag("iteratorLoop1").data("{...}")).DO(...)}。
  * {@link #processIterator()} 返回数据源的迭代器，LiteFlow 逐轮把当前对象挂到
- * DO 内节点（体内可用 {@code this.getCurrLoopObj()}），当前轮下标则按数据总线约定
- * 以 {@code $i}（可由 indexVar 自定义）注入路径解析。
+ * DO 内节点；每轮把当前轮序号与元素分别写本节点产出的「序号」「元素」字段，
+ * 循环体内用 {@code $.nodes.<循环节点标识>.序号} / {@code .元素} 读取。
  * <p>
  * 数据源支持 {@link Collection} / {@link Iterable} / Java 数组；
  * 为 null 按空集合处理（0 轮）；其他类型直接报配置错误。
@@ -33,7 +33,7 @@ import java.util.Iterator;
 @LiteflowComponent("iteratorLoop")
 @DatabusCmp(
     code = "iteratorLoop", name = "迭代循环组件", icon = "ph:shuffle", color = "#67c23a",
-    description = "ITERATOR 算子条件位：source 填数组/集合表达式（{{ $.路径 }}），逐轮迭代；体内用 $i 取当前轮下标（嵌套时内层为 $j）",
+    description = "ITERATOR 算子条件位：source 填数组/集合表达式（{{ $.路径 }}），逐轮迭代；体内用 {{ $.nodes.循环标识.序号 }} 与 {{ $.nodes.循环标识.元素 }} 取当前轮下标与元素",
     nodeType = NodeTypeKind.ITERATOR, cfg = IteratorLoopConfig.class, sort = 50,
     outputs = {
         @DatabusOut(name = "序号", type = "number", description = "当前轮序号（从 0 开始）"),
@@ -49,8 +49,8 @@ public class IteratorLoopComponent extends NodeIteratorComponent {
             throw new ServiceException("迭代循环缺少 source 配置（数组/集合路径，tag=" + this.getTag() + "）");
         }
         DatabusContext ctx = this.getContextBean(DatabusContext.class);
-        // 先注册本层变量名：超深/重名早报错
-        LoopSupport.registerLoopVar(this, ctx, cfg.getIndexVar());
+        // 先登记本层循环节点标识：超深校验早报错
+        LoopSupport.registerLoopTag(this, ctx);
 
         // source 为「要数据」字段：{{ $.路径 }} 由 resolve 取值；值为 null 仍按空集合 0 轮
         Object source = ctx.resolve(cfg.getSource().trim());

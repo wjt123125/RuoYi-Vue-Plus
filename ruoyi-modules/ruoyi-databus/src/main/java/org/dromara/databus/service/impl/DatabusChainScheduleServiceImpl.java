@@ -105,14 +105,14 @@ public class DatabusChainScheduleServiceImpl implements IDatabusChainScheduleSer
                 throw new ServiceException("启用定时调度需要链路发布权限");
             }
         }
-        // 调度入参：必须是合法 JSON，且满足链路当前登记的必填项
+        // 调度入参：必须是合法 JSON，且满足链路变量清单当前登记的必填项
         Object requestData;
         try {
             requestData = JsonCodec.parseStrict(bo.getInputParams());
         } catch (IllegalArgumentException e) {
             throw new ServiceException("调度入参不是合法 JSON：" + e.getMessage());
         }
-        InputParamValidator.validateRequired(chain.getInputParams(), requestData);
+        InputParamValidator.validateRequiredVariables(chain.getVariables(), requestData);
         String inputParams = StringUtils.isBlank(bo.getInputParams()) ? null : bo.getInputParams().trim();
         // 立即重算下次触发时间：保存后不等下一轮扫描才生效
         LocalDateTime now = scheduleMapper.selectUtcNow();

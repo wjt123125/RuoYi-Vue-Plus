@@ -25,20 +25,18 @@ import java.util.List;
  * 流程级执行记录落库钩子（LiteFlow 2.16.1+ 全局生命周期，设计档 §4.3）。
  * <p>
  * 每次 {@code execute2Resp} 在 doExecute 的 finally 中必到（成败都触发）：
- * 从 Slot 取出 DatabusContext，<b>有追踪牌且档位非 OFF</b> 时组装执行级总账——
- * 状态/错误取 {@code slot.getException()}，入参取挂牌时快照，出参取此刻数据树，
- * 耗时按挂牌起点端到端计算。
- * <p>
+ * 从 Slot 取出 DatabusContext，<b>有追踪牌</b>时组装执行级总账——状态/错误取
+ * {@code slot.getException()}，入参取挂牌时快照，出参取此刻数据树，耗时按挂牌起点端到端计算。
  * 落库顺序与容错红线：
  * <ol>
  *     <li>总账走 {@link ExecutionTraceRecorder#saveMaster} 独立事务，审计必达；</li>
- *     <li>总账成功后，FULL 档再排空节点行批量写，独立事务，失败只 warn 不连累总账；
- *     总账失败则放弃明细（避免无主孤儿行）；</li>
+ *     <li>总账成功后，FULL 档再把按节点排空的历史节点行批量写，独立事务，失败只 warn
+ *     不连累总账；总账失败则放弃历史明细（避免无主孤儿行）；</li>
  *     <li>钩子全部异常自行 catch，只记日志——afterFlow 位于 finally，向外抛会覆盖
  *     业务原始异常，审计绝不影响业务执行与响应。</li>
  * </ol>
- * 试运行链路（preview-el-*）上下文不挂牌，本钩子直接跳过；ruoyi-workflow 等
- * 非数据总线链路没有 DatabusContext，同样跳过。
+ * 试运行与 OFF 档不挂牌、不写执行记录；ruoyi-workflow 等非数据总线链路没有
+ * DatabusContext，本钩子直接跳过。
  * <p>
  * 总账落库成功后顺带触发事件驱动告警（{@link AlertEvaluateTrigger}，异步评估该链路
  * 启用规则，秒级）；ALERT 源执行不触发，分钟级定时评估保留作兜底。
@@ -67,37 +65,47 @@ public class FlowExecutionTraceLifeCycle implements PostProcessFlowExecuteLifeCy
                 return;
             }
             ExecutionTrace trace = context.getExecutionTrace();
-            // 无牌（OFF/试运行/非数据总线链路）一律不落库
+            // 无牌（非数据总线链路 / 试运行 / OFF 档）不落库
             if (trace == null) {
                 return;
             }
 
-            Date endTime = new Date();
-            DatabusExecution master = buildMaster(trace, context, slot, endTime);
-
-            try {
-                recorder.saveMaster(master);
-            } catch (Exception masterEx) {
-                // 总账必达的承诺仅限"独立事务不被连坐"；存储本身故障时无法兜底，
-                // 记录错误且不再写明细，避免无 execution_id 归属的孤儿节点行
-                log.error("[databus] 执行记录总账落库失败 recordId={}, chainCode={}",
-                    trace.getRecordId(), trace.getChainCode(), masterEx);
-                return;
-            }
-
-            // 事件驱动告警：总账落库即触发该链路的规则评估（秒级，投递即返回不拖执行线程）。
-            // ALERT 源（告警通知链）不触发：其执行本就被评估口径排除，唤评估纯属空转，
-            // 还能挡住「通知链失败→再评估→再通知」的自我放大
-            if (!TriggerSourceEnum.ALERT.getCode().equals(trace.getTriggerSource())) {
-                alertEvaluateTrigger.trigger(trace.getChainCode());
-            }
-
-            if (trace.isFull()) {
-                saveNodesBestEffort(trace);
-            }
+            // 先排空节点行（按节点存，循环只留最后一轮，界面展示顺序按开始时间）
+            List<NodeTraceItem> nodeRows = trace.drainNodes();
+            saveHistory(trace, context, slot, nodeRows);
         } catch (Exception ex) {
             // 红线：审计任何异常只记日志，绝不影响业务执行与响应
             log.error("[databus] 执行记录落库组装失败 chainId={}", chainId, ex);
+        }
+    }
+
+    /**
+     * 写入历史执行记录：总账独立事务必达，FULL 档节点明细尽力批量落库。
+     */
+    private void saveHistory(ExecutionTrace trace, DatabusContext context, Slot slot,
+                             List<NodeTraceItem> nodeRows) {
+        Date endTime = new Date();
+        DatabusExecution master = buildMaster(trace, context, slot, endTime);
+
+        try {
+            recorder.saveMaster(master);
+        } catch (Exception masterEx) {
+            // 总账必达的承诺仅限"独立事务不被连坐"；存储本身故障时无法兜底，
+            // 记录错误且不再写明细，避免无 execution_id 归属的孤儿节点行
+            log.error("[databus] 执行记录总账落库失败 recordId={}, chainCode={}",
+                trace.getRecordId(), trace.getChainCode(), masterEx);
+            return;
+        }
+
+        // 事件驱动告警：总账落库即触发该链路的规则评估（秒级，投递即返回不拖执行线程）。
+        // ALERT 源（告警通知链）不触发：其执行本就被评估口径排除，唤评估纯属空转，
+        // 还能挡住「通知链失败→再评估→再通知」的自我放大
+        if (!TriggerSourceEnum.ALERT.getCode().equals(trace.getTriggerSource())) {
+            alertEvaluateTrigger.trigger(trace.getChainCode());
+        }
+
+        if (trace.isFull()) {
+            saveNodesBestEffort(trace, nodeRows);
         }
     }
 
@@ -129,8 +137,7 @@ public class FlowExecutionTraceLifeCycle implements PostProcessFlowExecuteLifeCy
     /**
      * FULL 档节点明细尽力批量落库：失败只 warn，总账已独立提交不受影响。
      */
-    private void saveNodesBestEffort(ExecutionTrace trace) {
-        List<NodeTraceItem> rows = trace.drainNodes();
+    private void saveNodesBestEffort(ExecutionTrace trace, List<NodeTraceItem> rows) {
         if (rows.isEmpty()) {
             return;
         }

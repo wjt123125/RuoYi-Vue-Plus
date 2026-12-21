@@ -45,7 +45,7 @@ public class DatabusExecutionFile implements Serializable {
     private String direction;
 
     /**
-     * 首次绑定的上下文路径（如 $.request.files[0]）。
+     * 首次绑定的上下文路径（如 $.files[0]）。
      */
     private String path;
 

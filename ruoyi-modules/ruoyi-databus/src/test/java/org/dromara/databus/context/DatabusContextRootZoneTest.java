@@ -108,4 +108,31 @@ class DatabusContextRootZoneTest {
         String text = ctx.resolveMixedPath("订单 {{ $.vars.订单号 }} 金额 {{ $.nodes.查订单.金额 }} 元");
         assertEquals("订单 A1001 金额 3800 元", text);
     }
+
+    @Test
+    void loopOutputsShouldBeWrittenPerRoundAndLegacyIndexSyntaxRemoved() {
+        DatabusContext ctx = DatabusContext.empty();
+        ctx.pushPendingLoopTag("forLoop1", 1);
+        ctx.reconcileLoopOutputs(1, d -> 2, d -> null);
+
+        Object seq = ctx.resolve("{{ $.nodes.forLoop1.序号 }}");
+        assertEquals(2, ((Number) seq).intValue());
+        assertEquals("第2轮", ctx.resolveMixedPath("第{{ $.nodes.forLoop1.序号 }}轮"));
+
+        // 嵌套循环：外层序号保持，内层元素独立写入
+        ctx.pushPendingLoopTag("iteratorLoop2", 2);
+        ctx.reconcileLoopOutputs(2,
+            d -> d == 1 ? 2 : 0,
+            d -> d == 1 ? null : Map.of("name", "A"));
+        Object outerSeq = ctx.resolve("{{ $.nodes.forLoop1.序号 }}");
+        assertEquals(2, ((Number) outerSeq).intValue());
+        Map<?, ?> element = ctx.read("$.nodes.iteratorLoop2.元素");
+        assertEquals("A", element.get("name"));
+
+        // 旧式 $i 不再被解析，按普通字面量原样返回
+        assertEquals("$i", ctx.resolve("$i"));
+
+        ctx.clearLoopState();
+        ctx.reconcileLoopOutputs(0, d -> null, d -> null);
+    }
 }

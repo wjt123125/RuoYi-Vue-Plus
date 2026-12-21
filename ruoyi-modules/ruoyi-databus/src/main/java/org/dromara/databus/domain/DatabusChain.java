@@ -73,8 +73,9 @@ public class DatabusChain extends BaseEntity {
     /**
      * 执行记录档位（OFF/BASIC/FULL，默认 BASIC）
      * <p>
-     * OFF 不落库；BASIC 仅执行级信息（入参/出参/状态/耗时/错误）；
-     * FULL 执行级 + 节点级每步 IO。挂字典 databus_log_level。
+     * 只控制历史执行记录留存：OFF 不写历史；BASIC 仅执行级信息（入参/出参/状态/耗时/错误）；
+     * FULL 执行级 + 按节点 IO（循环同节点多轮存最后一轮），局部调试读取 FULL 历史记录。
+     * 挂字典 databus_log_level。
      */
     private String logLevel;
 
@@ -82,7 +83,7 @@ public class DatabusChain extends BaseEntity {
      * 链路入参登记表（ChainInputParam 列表：路径/类型/默认值/必填）
      * <p>
      * 通过 JacksonTypeHandler 与 input_params 列的 JSON 文本自动互转；
-     * 试运行据此预填默认值，执行前据此做必填校验（见 InputParamValidator）。
+     * 供试运行预填默认值；执行前必填校验以变量清单 INPUT 来源为准。
      */
     @TableField(value = "input_params", typeHandler = JacksonTypeHandler.class)
     private List<ChainInputParam> inputParams;

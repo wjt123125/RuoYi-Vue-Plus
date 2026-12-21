@@ -11,10 +11,9 @@ import java.time.LocalDateTime;
 /**
  * 链路执行节点记录（节点级明细）对象 databus_execution_node
  * <p>
- * 仅 FULL 档写入：NodeStepResultCollector 合并演化后把每个节点的状态/耗时/异常/数据空间快照
- * 追加进追踪牌缓冲（线程安全），流程结束后随总账尽力批量插入。
- * 字段来源见设计文档 §4.2——标识取 CmpStep（nodeInstanceId 区分循环多轮），
- * 产出取 {@code context.snapshotDataSpace(tag)} 当场快照（slot.getInput/getOutput 普通组件恒空）。
+ * 仅 FULL 档写入：NodeStepResultCollector 在节点 after 钩子按节点写入追踪牌（循环同节点多轮
+ * 覆盖为最后一轮），流程结束后随总账尽力批量插入。字段来源见设计文档 §4.2——标识取 CmpStep，
+ * 输入为节点执行前上下文快照，输出取 {@code $.nodes.<tag>} 产出区当场快照（布尔组件记判定）。
  *
  * @author databus
  */
@@ -36,7 +35,7 @@ public class DatabusExecutionNode extends BaseEntity {
 
     /**
      * 节点实例id（取 CmpStep.refNode.nodeInstanceId，需开 liteflow.enable-node-instance-id；
-     * 区分同一 nodeId 在链中的多次出现，循环多轮另靠 branch_info 的 LOOP 轮次）
+     * 区分同一 nodeId 在链中的多次出现；循环多轮已按节点只留最后一轮，branch_info 记该轮次）
      */
     private String nodeInstanceId;
 
@@ -51,12 +50,12 @@ public class DatabusExecutionNode extends BaseEntity {
     private String nodeType;
 
     /**
-     * 节点执行前数据树快照（可缺省）
+     * 节点输入快照：节点执行前上下文数据树（按节点存，循环同节点多轮存最后一轮）
      */
     private String inputJson;
 
     /**
-     * 节点执行后 $.<tag> 数据空间快照（布尔组件记判定结果）
+     * 节点输出快照：{@code $.nodes.<tag>} 产出区（布尔组件记判定结果）
      */
     private String outputJson;
 

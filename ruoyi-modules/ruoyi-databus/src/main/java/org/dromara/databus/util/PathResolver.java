@@ -12,15 +12,14 @@ import java.util.regex.Pattern;
 /**
  * 数据总线动态表达式片段解析工具。
  * <p>
- * 动态标记统一为 {@code {{ 表达式 }}（}2026-09-24 拍板、2026-09-27 补字段角色规则，
- * 见 databus-expression-syntax.md）：
+ * 动态标记为 {@code {{ 表达式 }}}：
  * <ul>
- *     <li>整字段恰为单个 {@code {{ 表达式 }}：由 jayway 求值并保留原始类型</li>
- *     <li>模板中嵌入 {@code {{ 表达式 }}：逐个求值后拼接为字符串</li>
- *     <li>不含 {@code {{}：原样传递（写目标位置名 {@code $.xxx} 与普通字面量同走此路径）</li>
+ *     <li>整字段恰为单个 {@code {{ 表达式 }}}：由 jayway 求值并保留原始类型</li>
+ *     <li>模板中嵌入 {@code {{ 表达式 }}}：逐个求值后拼接为字符串</li>
+ *     <li>不含 {@code {{}：原样传递（普通字面量走此路径）</li>
  * </ul>
- * 循环索引占位符 {@code $i} 不在本类处理：由 {@link DatabusContext}
- * 按当前线程已注册的循环变量在求值前替换（见 substituteLoopVars）。
+ * 引用语法只有 {@code $.nodes.*} / {@code $.vars.*} / {@code $.input.*} 三形态；
+ * 循环内用 {@code $.nodes.<循环标识>.序号} 取当前轮序号。
  *
  * @author databus
  */
@@ -105,7 +104,7 @@ public final class PathResolver {
      * @param template       含 {@code {{ }}} 片段的模板
      * @param context        jayway 文档上下文
      * @param failOnMissing  {@code true}：路径不存在或来源节点未执行时抛业务异常（运行期快速失败）；
-     *                       {@code false}：保持旧行为，打 WARN 并原样保留片段（告警模板等非链路场景沿用）
+     *                       {@code false}：打 WARN 并原样保留片段（告警模板等非链路场景沿用）
      */
     public static String resolveEmbedded(String template, DocumentContext context, boolean failOnMissing) {
         if (template == null) {

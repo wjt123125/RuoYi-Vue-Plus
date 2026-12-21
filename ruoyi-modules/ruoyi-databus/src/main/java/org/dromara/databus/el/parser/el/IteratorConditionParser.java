@@ -54,7 +54,7 @@ public class IteratorConditionParser extends AbstractLoopExpressParser {
     /**
      * 第 2 步：填迭代器节点（第一个 {}）。
      * 迭代器是 NodeIteratorComponent 类型的普通节点，必须带 tag（实例唯一/数据空间）
-     * 与 data（source/indexVar 参数），故走 appendNodeIdTagData 而非裸 id。
+     * 与 data（source 参数），故走 appendNodeIdTagData 而非裸 id。
      */
     @Override
     public String generateCondition(CmpProperty jsonEl, String elExpress) {

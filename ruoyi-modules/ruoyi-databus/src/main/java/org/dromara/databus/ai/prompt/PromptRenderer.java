@@ -19,8 +19,8 @@ import java.util.regex.Pattern;
  * <ol>
  *     <li>替换内置变量 {@code {{_executionId}} / {{_nodeId}} / {{_chainCode}} / {{_now}}}
  *     （允许花括号内有空格），缺失时用空串，不算错误；</li>
- *     <li>替换数据空间表达式 {@code {{ $.path }} / {{ $i }}}，逐个交给
- *     {@link DatabusContext#resolve(Object)} 求值（它处理循环索引）。</li>
+ *     <li>替换数据空间表达式 {@code {{ $.path }}}，逐个交给
+ *     {@link DatabusContext#resolve(Object)} 求值。</li>
  * </ol>
  * 内置变量先替换掉，后续路径正则只匹配 {@code $} 开头，不会被误伤。
  * <p>
@@ -37,7 +37,7 @@ public class PromptRenderer {
     private static final Pattern BUILTIN_PATTERN = Pattern.compile("\\{\\{\\s*(_[A-Za-z0-9_]+)\\s*}}");
 
     /**
-     * 数据空间表达式：{{ $.a.b }} / {{ $i }}，内部不允许再出现花括号。
+     * 数据空间表达式：{{ $.a.b }}，内部不允许再出现花括号。
      */
     private static final Pattern PATH_PATTERN = Pattern.compile("\\{\\{\\s*(\\$[^{}]*?)\\s*}}");
 
@@ -107,10 +107,8 @@ public class PromptRenderer {
             String expr = matcher.group(1);
             Object value;
             try {
-                // context.resolve 约定传入完整片段（含 {{ }}）：整字段单表达式会保留原始类型
-                // 循环下标 $i 需先直接取值，包进 {{ }} 后会被当成 JSONPath 而报错
-                Integer loopIndex = context.directLoopIndex(expr);
-                value = loopIndex != null ? loopIndex : context.resolve(matcher.group());
+                // context.resolve 约定传入完整片段（含 {{ }}）：整字段单表达式保留原始类型
+                value = context.resolve(matcher.group());
             } catch (RuntimeException e) {
                 // 保留原始异常（含 JSONPath 细节），并把表达式带进消息便于定位
                 throw new ServiceException("Prompt 变量解析失败: " + expr, e);

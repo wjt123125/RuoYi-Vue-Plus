@@ -97,25 +97,24 @@ public class DatabusContext {
     private final ThreadLocal<String> stepSummary = new ThreadLocal<>();
 
     /**
-     * 循环索引占位符机制（FOR/WHILE/ITERATOR，详见 docs/wiki/databus-loop-component.md）。
+     * 循环状态（FOR/WHILE/ITERATOR，详见 docs/wiki/databus-loop-component.md）。
      * <p>
-     * 三层 ThreadLocal 状态全部线程隔离：WHEN 并行体在工作线程执行时各自重建，
-     * 不与主线程或其他分支串台。状态由节点执行前的生命周期钩子驱动
-     * （{@code LoopSupport.sync}），组件与上下文自身不感知循环进出：
+     * 状态全部线程隔离：WHEN 并行体在工作线程执行时各自重建，不与主线程或其他分支串台。
+     * 由节点执行前的生命周期钩子驱动（{@code LoopSupport.syncBeforeNode}），组件与上下文
+     * 自身不感知循环进出：
      * <ul>
-     *     <li>{@link #loopVarStack}：当前线程仍在体的循环变量名栈（外→内），
-     *     深度由 LiteFlow 的 getLoopIndex/getPreNLoopIndex 探测，进层压名、出层截断，
-     *     无需监听循环结束事件；</li>
-     *     <li>{@link #pendingLoopVars}：循环控制组件（forLoop/iteratorLoop）在
-     *     processXxx 时注册的自定义变量名，首个循环体节点执行前被消费一次；
-     *     0 轮循环残留的待消费名由下一个循环控制节点执行前的钩子清空；</li>
-     *     <li>{@link #loopIndexMap}：变量名 → 当前轮下标（0 基），read/write/resolve
-     *     入口只对已注册的名字做词边界替换，未注册的 {@code $xxx} 原样不动。</li>
+     *     <li>{@link #loopTagStack}：当前线程仍在体的循环节点标识栈（外→内），
+     *     深度由 LiteFlow 的 getLoopIndex/getPreNLoopIndex 探测，进层压标识、出层截断；</li>
+     *     <li>{@link #pendingLoopTags}：循环控制组件（forLoop/iteratorLoop）在
+     *     processXxx 时登记的本层节点标识，首个循环体节点执行前被消费一次；
+     *     0 轮循环残留的待消费标识由下一个循环控制节点执行前的钩子清空；</li>
+     *     <li>每轮按栈内标识把「序号」「元素」写进 {@code $.nodes.<循环标识>} 产出区，
+     *     循环体内以 {@code $.nodes.<循环标识>.序号} / {@code .元素} 读取。</li>
      * </ul>
      */
-    private final ThreadLocal<Deque<String>> loopVarStack = ThreadLocal.withInitial(ArrayDeque::new);
+    private final ThreadLocal<Deque<String>> loopTagStack = ThreadLocal.withInitial(ArrayDeque::new);
 
-    private final ThreadLocal<Deque<String>> pendingLoopVars = ThreadLocal.withInitial(ArrayDeque::new);
+    private final ThreadLocal<Deque<String>> pendingLoopTags = ThreadLocal.withInitial(ArrayDeque::new);
 
     /**
      * 变量清单的声明式绑定：变量名 → 来源节点产出（{@code $.nodes.<nodeId>.<field>}）。
@@ -157,18 +156,6 @@ public class DatabusContext {
             }
         }
         this.variableBindings = Map.copyOf(bindings);
-    }
-
-    /**
-     * 显式注册单个变量绑定（单测 / 内部使用）。
-     */
-    public void bindVariable(String name, String nodeId, String field) {
-        if (name == null || name.isBlank() || nodeId == null || field == null) {
-            return;
-        }
-        Map<String, VariableBinding> merged = new LinkedHashMap<>(variableBindings);
-        merged.put(name.trim(), new VariableBinding(nodeId.trim(), field.trim()));
-        this.variableBindings = Map.copyOf(merged);
     }
 
     /**
@@ -257,14 +244,6 @@ public class DatabusContext {
         return sb.toString();
     }
 
-    private final ThreadLocal<Map<String, Integer>> loopIndexMap = ThreadLocal.withInitial(LinkedHashMap::new);
-
-    /** 各层默认变量名（不含 {@code $}）：最外层 $i、第二层 $j、第三层 $k。 */
-    public static final List<String> DEFAULT_LOOP_VARS = List.of("i", "j", "k");
-
-    /** 自定义循环变量名校验：字母/下划线开头，字母数字下划线，不含 {@code $}。 */
-    private static final Pattern LOOP_VAR_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
-
     /**
      * 合法数据空间名（EL tag 形如 {@code http1}/{@code boCreate2}），命中可直接拼 {@code $.nodes.<tag>}。
      */
@@ -276,8 +255,8 @@ public class DatabusContext {
      * 本次执行的审计追踪牌（仅正式执行且 log_level≠OFF 时由执行器挂上；试运行不挂）。
      * <p>
      * 必须排除序列化：它不参与数据树内容（{@link #toJsonString()} 只序列化 jayway 文档根），
-     * 但牌内持有节点行队列与 ThreadLocal，任何 Jackson 路径的上下文序列化都不该触及它
-     * （设计档 §4.3 红线：trace 字段 {@code @JsonIgnore}/transient 双保险，防循环引用与快照污染）。
+     * 但牌内持有节点 IO 缓冲与 ThreadLocal，任何 Jackson 路径的上下文序列化都不该触及它
+     * （{@code @JsonIgnore}/transient 双保险，防循环引用与快照污染）。
      */
     @JsonIgnore
     private transient ExecutionTrace executionTrace;
@@ -405,19 +384,14 @@ public class DatabusContext {
     /**
      * 读取指定路径的值（路径必须存在，否则抛异常）。
      *
-     * @param path JSONPath，如 {@code $.user.name}；循环体内可含已注册索引占位符
-     *             （如 {@code $.items[$i].name}）；整串恰为 {@code $i} 时返回当前轮下标整数
+     * @param path JSONPath，如 {@code $.nodes.查订单.金额} / {@code $.vars.orderId}
      * @throws ServiceException 路径不存在时抛出
      */
     @SuppressWarnings("unchecked")
     public <T> T read(String path) {
         return withReadLock(() -> {
-            Integer index = directLoopIndex(path);
-            if (index != null) {
-                return (T) index;
-            }
             try {
-                return (T) document.read(resolveBoundPath(substituteLoopVars(path), true));
+                return (T) document.read(resolveBoundPath(path, true));
             } catch (PathNotFoundException e) {
                 throw new ServiceException("JSON路径不存在: " + path, e);
             }
@@ -430,7 +404,7 @@ public class DatabusContext {
     public <T> T read(String path, TypeRef<T> typeRef) {
         return withReadLock(() -> {
             try {
-                return document.read(resolveBoundPath(substituteLoopVars(path), true), typeRef);
+                return document.read(resolveBoundPath(path, true), typeRef);
             } catch (PathNotFoundException e) {
                 throw new ServiceException("JSON路径不存在: " + path, e);
             }
@@ -442,12 +416,8 @@ public class DatabusContext {
      */
     public <T> T readOptional(String path) {
         return withReadLock(() -> {
-            Integer index = directLoopIndex(path);
-            if (index != null) {
-                return (T) index;
-            }
             try {
-                String effective = resolveBoundPath(substituteLoopVars(path), false);
+                String effective = resolveBoundPath(path, false);
                 if (effective == null) {
                     return null;
                 }
@@ -474,20 +444,18 @@ public class DatabusContext {
      * <p>
      * 根区是封闭集合：只允许 {@code $.nodes.*} 与 {@code $.vars.*}，其余根区一律拒绝。
      *
-     * @param path  JSONPath，如 {@code $.vars.orderId}、{@code $.nodes.http1.body}；
-     *              循环体内可含已注册索引占位符（如 {@code $.nodes.items[$i].name}）
+     * @param path  JSONPath，如 {@code $.vars.orderId}、{@code $.nodes.http1.body}
      * @param value 要写入的值
      */
     public void write(String path, Object value) {
-        String resolvedPath = substituteLoopVars(path);
         assertWritableRoot(path);
         withWriteLock(() -> {
             try {
-                document.set(resolvedPath, value);
+                document.set(path, value);
             } catch (Exception e) {
                 // createPath 契约：调用方必须已持有写锁（此处已持有，禁止移到锁外）
-                createPath(resolvedPath);
-                document.set(resolvedPath, value);
+                createPath(path);
+                document.set(path, value);
             }
         });
     }
@@ -529,17 +497,15 @@ public class DatabusContext {
      */
     public boolean exists(String path) {
         return withReadLock(() -> {
-            String effective = resolveBoundPath(substituteLoopVars(path), false);
+            String effective = resolveBoundPath(path, false);
             return effective != null && PathResolver.pathExists(document, effective);
         });
     }
 
     /**
-     * 解析嵌入表达式的模板：先展开已注册的循环索引占位符（{@code $i} 等，
-     * 含 {@code {{ $.items[$i].name }}} 片段内部），再把模板中所有
-     * {@code {{ }}} 片段求值并拼接为字符串。
+     * 解析嵌入表达式的模板：把模板中所有 {@code {{ }}} 片段求值并拼接为字符串。
      *
-     * @param template 含 {@code {{ }}} 片段或循环索引占位符的模板，如 {@code 用户{{ $.user.name }}}
+     * @param template 含 {@code {{ }}} 片段的模板，如 {@code 用户{{ $.nodes.查订单.姓名 }}}
      * @return 拼接后的字符串
      */
     public String resolveMixedPath(String template) {
@@ -547,29 +513,23 @@ public class DatabusContext {
             if (template == null) {
                 return null;
             }
-            return PathResolver.resolveEmbedded(rewriteTemplateBindings(substituteLoopVars(template)), document, true);
+            return PathResolver.resolveEmbedded(rewriteTemplateBindings(template), document, true);
         });
     }
 
     /**
-     * 统一参数解析入口，依据输入的字段角色自动分发（语法档 §4.6）：
+     * 统一参数解析入口：
      * <ul>
-     *     <li>整串恰为已注册循环变量（{@code $i}）→ 当前轮下标整数；</li>
-     *     <li>整字段恰为单个 {@code {{ 表达式 }}} → 展开索引占位符后求值，保留原始类型；</li>
+     *     <li>整字段恰为单个 {@code {{ 表达式 }}} → 求值并保留原始类型；</li>
      *     <li>模板中嵌入 {@code {{ }}} → 逐个求值后拼接为字符串；</li>
-     *     <li>不含 {@code {{} → 原样返回（写目标位置名与普通字面量同路径）；</li>
+     *     <li>不含 {@code {{} → 原样返回（普通字面量走此路径）；</li>
      *     <li>其他类型 → 原样返回</li>
      * </ul>
      */
     public Object resolve(Object input) {
         return withReadLock(() -> {
             if (input instanceof String str) {
-                Integer direct = directLoopIndex(str);
-                if (direct != null) {
-                    return direct;
-                }
-                String effective = substituteLoopVars(str);
-                String wholeExpression = PathResolver.wholeExpression(effective);
+                String wholeExpression = PathResolver.wholeExpression(str);
                 if (wholeExpression != null) {
                     // 整字段单表达式：直接求值并保留原始类型；路径不存在 / 来源节点未执行一律快速失败
                     try {
@@ -578,11 +538,10 @@ public class DatabusContext {
                         throw new ServiceException("引用求值失败：路径不存在 \"" + wholeExpression + "\"（" + str + "）", e);
                     }
                 }
-                if (PathResolver.containsExpression(effective)) {
-                    return PathResolver.resolveEmbedded(rewriteTemplateBindings(effective), document, true);
+                if (PathResolver.containsExpression(str)) {
+                    return PathResolver.resolveEmbedded(rewriteTemplateBindings(str), document, true);
                 }
-                // 不含动态标记（含仅替换循环下标后的串，如 "name-$i"）：原样返回
-                return effective;
+                return str;
             }
             return input;
         });
@@ -650,77 +609,72 @@ public class DatabusContext {
         return value;
     }
 
-    // ==================== 循环索引占位符 ====================
+    // ==================== 循环产出（序号 / 元素） ====================
 
     /**
-     * 循环控制组件在 processFor/processIterator 中注册本层变量名。
+     * 循环控制组件在 processFor/processIterator 中登记本层循环节点标识。
      * <p>
-     * 此刻循环体尚未执行，名字先入待消费队列；首个循环体节点执行前的生命周期钩子
-     * 探测到深度增加时按序消费（{@link #reconcileLoopIndices}）。
+     * 此刻循环体尚未执行，标识先入待消费队列；首个循环体节点执行前的生命周期钩子
+     * 探测到深度增加时按序消费（{@link #reconcileLoopOutputs}），把「序号」「元素」
+     * 写进 {@code $.nodes.<循环标识>} 产出区。
      *
-     * @param name 变量名（不含 {@code $}）；空白表示用默认名，由钩子按深度补 i/j/k
-     * @param depth 本循环所在层（1 基），用于默认名选取与超深/重名校验
+     * @param tag   循环节点标识（EL tag，全局唯一）
+     * @param depth 本循环所在层（1 基），用于超深校验
      */
-    public void pushPendingLoopVar(String name, int depth) {
+    public void pushPendingLoopTag(String tag, int depth) {
         if (depth > MAX_LOOP_DEPTH) {
             throw new ServiceException("循环嵌套超过 " + MAX_LOOP_DEPTH + " 层，数据总线最多支持 "
                 + MAX_LOOP_DEPTH + " 层嵌套");
         }
-        if (name == null || name.isBlank()) {
-            // 空白入队也行，但默认名在消费时按深度补更直观，这里不入队
-            return;
+        if (tag == null || tag.isBlank()) {
+            throw new ServiceException("循环组件缺少节点标识（tag），无法登记循环产出");
         }
-        String trimmed = name.trim();
-        if (!LOOP_VAR_NAME.matcher(trimmed).matches()) {
-            throw new ServiceException("循环变量名不合法: " + trimmed
-                + "（字母/下划线开头，只能含字母、数字、下划线，且不要带 $）");
-        }
-        if (loopVarStack.get().contains(trimmed)) {
-            throw new ServiceException("循环变量名与外层循环重名: $" + trimmed
-                + "，嵌套循环请使用不同变量名（如外层 $i、内层 $j）");
-        }
-        pendingLoopVars.get().addLast(trimmed);
+        pendingLoopTags.get().addLast(tag.trim());
     }
 
     /**
-     * 丢弃全部待消费变量名（0 轮循环残留防护）。
+     * 丢弃全部待消费循环标识（0 轮循环残留防护）。
      */
-    public void clearPendingLoopVars() {
-        pendingLoopVars.get().clear();
+    public void clearPendingLoopTags() {
+        pendingLoopTags.get().clear();
     }
 
     /**
-     * 节点执行前按 LiteFlow 探测到的真实循环深度对账本线程变量栈与索引表。
+     * 节点执行前按 LiteFlow 探测到的真实循环深度对账本线程循环标识栈，并把每层当前轮的
+     * 「序号」「元素」写进对应循环节点的产出区。
      * <p>
      * 每个节点执行前都调一次（成本极低），因此不依赖循环进出事件：
-     * 进层（体首个节点）消费待消费自定义名或补默认名；出层（循环后首个节点）截断栈；
-     * 同层逐轮仅刷新索引值。
+     * 进层（体首个节点）消费待消费标识入栈；出层（循环后首个节点）截断栈；
+     * 同层逐轮刷新产出值。嵌套循环各层标识独立，互不干扰。
      *
      * @param depth           当前节点所处循环深度（0 = 不在任何循环体内）
-     * @param indexAtDepth    层（1 基）→ 该层当前轮下标（0 基）
+     * @param indexAtDepth    层（1 基）→ 该层当前轮序号（0 基）
+     * @param objAtDepth      层（1 基）→ 该层当前遍历元素（计数循环为 null）
      */
-    public void reconcileLoopIndices(int depth, IntFunction<Integer> indexAtDepth) {
-        Deque<String> names = loopVarStack.get();
-        while (names.size() < depth) {
-            String custom = pendingLoopVars.get().pollFirst();
-            String name = custom != null ? custom : DEFAULT_LOOP_VARS.get(names.size());
-            names.addLast(name);
+    public void reconcileLoopOutputs(int depth, IntFunction<Integer> indexAtDepth,
+                                     IntFunction<Object> objAtDepth) {
+        Deque<String> tags = loopTagStack.get();
+        while (tags.size() < depth) {
+            String pending = pendingLoopTags.get().pollFirst();
+            if (pending == null) {
+                break;
+            }
+            tags.addLast(pending);
         }
-        while (names.size() > depth) {
-            names.pollLast();
+        while (tags.size() > depth) {
+            tags.pollLast();
         }
-        Map<String, Integer> indexes = loopIndexMap.get();
-        indexes.clear();
         if (depth == 0) {
             // 出清所有循环层：待消费队列一并清掉，防线程池线程复用串到下次执行
-            pendingLoopVars.get().clear();
+            pendingLoopTags.get().clear();
             return;
         }
         int d = 1;
-        for (String name : names) {
+        for (String tag : tags) {
             Integer idx = indexAtDepth.apply(d);
             if (idx != null) {
-                indexes.put(name, idx);
+                output(tag, "序号", idx);
+                output(tag, "元素", objAtDepth.apply(d));
             }
             d++;
         }
@@ -730,48 +684,12 @@ public class DatabusContext {
      * 清空本线程全部循环状态（链路执行结束后由 Executor 调用，防线程池复用）。
      */
     public void clearLoopState() {
-        loopVarStack.get().clear();
-        pendingLoopVars.get().clear();
-        loopIndexMap.get().clear();
+        loopTagStack.get().clear();
+        pendingLoopTags.get().clear();
     }
 
     /**
-     * 整串恰为已注册循环变量（如 {@code $i}）时返回当前下标，否则返回 null。
-     */
-    public Integer directLoopIndex(String token) {
-        if (token == null || token.length() < 2 || token.charAt(0) != '$') {
-            return null;
-        }
-        return loopIndexMap.get().get(token.substring(1));
-    }
-
-    /**
-     * 把字符串中已注册的循环变量占位符（{@code $i} 等）按词边界替换为当前轮下标数字。
-     * <p>
-     * 只替换本线程已注册的名字（注册制）：{@code $i} 不会误伤 {@code $index0}，
-     * 未注册的 {@code $xxx} 原样保留。无注册变量时零成本直接返回原串。
-     */
-    public String substituteLoopVars(String text) {
-        if (text == null) {
-            return null;
-        }
-        Map<String, Integer> indexes = loopIndexMap.get();
-        if (indexes.isEmpty() || text.indexOf('$') < 0) {
-            return text;
-        }
-        String result = text;
-        // 长名优先，避免 $item 与 $i 同时存在时前缀干扰（词边界已兜底，双保险）
-        List<String> names = new ArrayList<>(indexes.keySet());
-        names.sort((a, b) -> b.length() - a.length());
-        for (String name : names) {
-            Matcher m = Pattern.compile("\\$" + Pattern.quote(name) + "(?![A-Za-z0-9_])").matcher(result);
-            result = m.replaceAll(Matcher.quoteReplacement(String.valueOf(indexes.get(name))));
-        }
-        return result;
-    }
-
-    /**
-     * 当场拍摄指定数据空间 {@code $.<tag>} 子树的 JSON 快照。
+     * 当场拍摄指定节点产出区 {@code $.nodes.<tag>} 的 JSON 快照。
      * <p>必须在节点执行结束的当下调用并序列化为字符串：循环中同一 tag 会执行多轮，
      * 事后再读只能看到最后一轮的状态。
      *

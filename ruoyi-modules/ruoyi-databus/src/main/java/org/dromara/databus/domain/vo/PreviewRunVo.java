@@ -5,12 +5,14 @@ import org.dromara.databus.executor.DatabusExecutionResult;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
  * 试运行结果视图对象。
  * <p>
- * 生成并校验 EL 后直接按 EL 真执行（不落库），返回每步成败耗时与上下文快照。
+ * 生成并校验 EL 后直接按 EL 真执行（不写执行记录历史），
+ * 返回每步成败耗时与上下文快照。
  *
  * @author databus
  */
@@ -69,6 +71,21 @@ public class PreviewRunVo implements Serializable {
      * 执行失败时的错误信息。
      */
     private String errorMessage;
+
+    /**
+     * 是否局部调试运行（与试运行共用结果结构，前端据此展示调试来源）
+     */
+    private Boolean debugMode;
+
+    /**
+     * 局部调试选用的历史执行记录 id（仅 debugMode=true 时有值）
+     */
+    private Long debugSourceRecordId;
+
+    /**
+     * 局部调试选用的历史执行记录开始时间（仅 debugMode=true 时有值）
+     */
+    private LocalDateTime debugSourceStartTime;
 
     public static PreviewRunVo ok(String elStr) {
         PreviewRunVo vo = new PreviewRunVo();

@@ -60,7 +60,7 @@ public class ForConditionParser extends AbstractLoopExpressParser {
     /**
      * 第 2 步：填计数器节点（第一个 {}）。
      * 计数器是 NodeForComponent 类型的普通节点，同样必须带 tag（实例唯一/数据空间）
-     * 与 data（count/indexVar 参数），故走 appendNodeIdTagData 而非裸 id。
+     * 与 data（count 参数），故走 appendNodeIdTagData 而非裸 id。
      */
     @Override
     public String generateCondition(CmpProperty jsonEl, String elExpress) {

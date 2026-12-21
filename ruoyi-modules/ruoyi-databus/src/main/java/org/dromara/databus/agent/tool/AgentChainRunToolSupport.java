@@ -52,7 +52,7 @@ import static org.dromara.databus.constant.CommonConstants.OWNER_SYSTEM;
 import static org.dromara.databus.constant.CommonConstants.STATUS_DRAFT;
 
 /**
- * 链路试跑工具的业务实现：审批闸、真实执行、输出裁剪与节点级错误分类，只回摘要不落执行记录。
+ * 链路试跑工具的业务实现：审批闸、真实执行、输出裁剪与节点级错误分类，只回摘要不写执行记录历史。
  * <p>
  * 由 DatabusAgentTools 委托调用，不直接注册为工具。
  *

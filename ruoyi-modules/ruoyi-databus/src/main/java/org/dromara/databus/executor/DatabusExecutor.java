@@ -16,6 +16,7 @@ import org.dromara.databus.context.DatabusContext;
 import org.dromara.databus.context.InputParamValidator;
 import org.dromara.databus.util.JsonCodec;
 import org.dromara.databus.domain.DatabusChain;
+import org.dromara.databus.el.bean.ChainVariable;
 import org.dromara.databus.el.bean.CmpProperty;
 import org.dromara.databus.el.bean.ELProperties;
 import org.dromara.databus.enums.LogLevelEnum;
@@ -46,14 +47,15 @@ import static org.dromara.databus.constant.ChainConstants.PREVIEW_CHAIN_ID;
  *     <li><b>正式执行</b>（{@link #execute}）：链路已发布，EL 存在 Rule-DB 的 lf_chain 表、
  *     脚本节点由 lf_script 表懒加载。本方法只按 chainId 调 {@code execute2Resp}，不建链、
  *     不注册节点；</li>
- *     <li><b>编辑器试运行</b>（{@link #executeByEl}）：画布草稿链，不落库、不经过 Rule-DB。
+ *     <li><b>编辑器试运行</b>（{@link #executeByEl}）：画布草稿链，不写执行记录历史、不经过 Rule-DB。
  *     每次用随机 chainId 把前端传来的 EL 原文动态建链即执即弃；脚本节点先由
  *     {@link #registerScriptNodes} 临时注册进 FlowBus。</li>
  * </ol>
  * 两条路径共用的收尾：生成 executionId、初始化 {@link DatabusContext}、注入连接配置、
  * 把 LiteFlow 响应组装成 {@link DatabusExecutionResult}（每步状态/耗时/观测载荷）并打日志。
- * 执行记录的数据库持久化走「追踪牌 + 框架钩子」：正式执行按 log_level 挂牌
- * （OFF 不挂、试运行不挂），afterFlow 钩子凭牌落 databus_execution 两表（见 trace 包）。
+ * 执行的数据库持久化走「追踪牌 + 框架钩子」：正式执行按 log_level 决定是否写历史记录
+ * （OFF 不写总账与历史节点行，BASIC 只写总账，FULL 另写按节点 IO）；
+ * afterFlow 钩子凭牌落库（见 trace 包）。
  *
  * @author databus
  */
@@ -106,11 +108,7 @@ public class DatabusExecutor {
         DatabusChain chain = chainMapper.selectOne(Wrappers.<DatabusChain>lambdaQuery()
             .eq(DatabusChain::getChainCode, chainId));
         if (chain != null) {
-            if (chain.getVariables() != null && !chain.getVariables().isEmpty()) {
-                InputParamValidator.validateRequiredVariables(chain.getVariables(), requestData);
-            } else {
-                InputParamValidator.validateRequired(chain.getInputParams(), requestData);
-            }
+            InputParamValidator.validateRequiredVariables(chain.getVariables(), requestData);
         }
 
         DatabusContext context = DatabusContext.fromObject(requestData);
@@ -119,11 +117,12 @@ public class DatabusExecutor {
         }
         injectConnections(context);
         // 挂执行追踪牌（执行记录落库的唯一入口信号，设计档 §4.3）：
-        // 按链路 log_level 决定档位，OFF 不挂；链路查不到也挂 BASIC 牌留失败总账；
-        // 试运行路径（executeByEl）不挂牌。下游钩子只认牌，不依赖链名约定。
+        // 按链路 log_level 决定是否写历史（OFF 不挂牌、不落库）；链路查不到也挂 BASIC 牌
+        // 留失败总账。下游钩子只认牌。
         attachExecutionTrace(chain, chainId, context, startTime, triggerSource);
-        // 文件入参绑定：描述符校验 + 写执行引用；无追踪牌（log_level=OFF）时只校验不登记
-        Long recordId = context.getExecutionTrace() == null ? null : context.getExecutionTrace().getRecordId();
+        // 文件入参绑定：描述符校验 + 写执行引用；不写历史记录时只校验不登记
+        ExecutionTrace currentTrace = context.getExecutionTrace();
+        Long recordId = currentTrace == null ? null : currentTrace.getRecordId();
         fileBindingService.bind(requestData, recordId);
 
         try {
@@ -138,7 +137,7 @@ public class DatabusExecutor {
             logExecution(result);
             return result;
         } finally {
-            // 循环索引 ThreadLocal 是节点级临时状态，执行结束（含异常路径）即清，防工作线程复用串台
+            // 循环状态 ThreadLocal 是节点级临时状态，执行结束（含异常路径）即清，防工作线程复用串台
             context.clearLoopState();
             // 链路嵌套深度探针同理：熔断/异常路径可能漏掉出栈，这里兜底清栈
             ChainDepthTracker.clear();
@@ -146,7 +145,7 @@ public class DatabusExecutor {
     }
 
     /**
-     * 按 EL 字符串直接执行（不落库、不依赖规则源），供编辑器试运行使用。
+     * 按 EL 字符串直接执行（不写执行记录历史、不依赖规则源），供编辑器试运行使用。
      * <p>
      * <b>不能用 {@code flowExecutor.execute2RespWithEL}</b>：它内部会先执行
      * {@code ElRegexUtil.normalize}（{@code replace("'", "\"").replaceAll("\\s","")}），
@@ -163,35 +162,11 @@ public class DatabusExecutor {
      * @param elStr       EL 表达式（调用方负责已通过语法校验）
      * @param requestData 执行入参（任意对象，内部转为 DatabusContext 的初始 JSON 文档，即文档根 {@code $}）
      * @param jsonEl      画布组件树（仅用于提取各节点用户填写的 title 透传到步骤结果；不参与执行）
-     * @return 执行结果
-     */
-    public DatabusExecutionResult executeByEl(String elStr, Object requestData, CmpProperty jsonEl) {
-        return executeByEl(elStr, requestData, jsonEl, null);
-    }
-
-    /**
-     * 指定运行时 chainId 的试运行。
-     * <p>
-     * 常规调用方（编辑器预览）不关心临时链 id，用默认的 {@code PREVIEW_CHAIN_ID-<executionId>}
-     * 即执即弃即可；组件探针需要执行结束后按 id 摘链，故由调用方自带一个可回收的 chainId。
-     *
-     * @param elStr                链 EL
-     * @param requestData          执行入参
-     * @param jsonEl               画布树（仅用于取 tag→title，可空）
-     * @param runtimeChainIdOverride 运行时 chainId；空则按默认规则生成
+     * @param variables   变量清单（声明式绑定，可空）
      * @return 执行结果
      */
     public DatabusExecutionResult executeByEl(String elStr, Object requestData, CmpProperty jsonEl,
-                                              String runtimeChainIdOverride) {
-        return executeByEl(elStr, requestData, jsonEl, runtimeChainIdOverride, null);
-    }
-
-    /**
-     * 指定运行时 chainId 与变量清单的试运行：变量清单用于试运行现场的声明式绑定。
-     */
-    public DatabusExecutionResult executeByEl(String elStr, Object requestData, CmpProperty jsonEl,
-                                              String runtimeChainIdOverride,
-                                              java.util.List<org.dromara.databus.el.bean.ChainVariable> variables) {
+                                              List<ChainVariable> variables) {
         String executionId = generateExecutionId();
         // 计时口径：起点放在 execute2Resp 之前，costTime 是数据总线端到端耗时
         // （含上下文初始化 + 连接查库注入），不是纯 LiteFlow 引擎耗时——
@@ -210,11 +185,8 @@ public class DatabusExecutor {
         fileBindingService.bind(requestData, null);
 
         try {
-            // 每次试运行使用独立 chainId，避免 FlowBus 中同名 chain 被反复重编译；
-            // 组件探针自带 chainId，便于执行结束后精确摘链
-            String runtimeChainId = StringUtils.isNotBlank(runtimeChainIdOverride)
-                ? runtimeChainIdOverride
-                : PREVIEW_CHAIN_ID + "-" + executionId;
+            // 每次试运行使用独立 chainId，避免 FlowBus 中同名 chain 被反复重编译
+            String runtimeChainId = PREVIEW_CHAIN_ID + "-" + executionId;
             LiteFlowChainELBuilder.createChain()
                 .setChainId(runtimeChainId)
                 .setEL(elStr)
@@ -231,9 +203,51 @@ public class DatabusExecutor {
             logExecution(result);
             return result;
         } finally {
-            // 循环索引 ThreadLocal 是节点级临时状态，执行结束（含异常路径）即清，防工作线程复用串台
+            // 循环状态 ThreadLocal 是节点级临时状态，执行结束（含异常路径）即清，防工作线程复用串台
             context.clearLoopState();
             // 链路嵌套深度探针同理：熔断/异常路径可能漏掉出栈，这里兜底清栈
+            ChainDepthTracker.clear();
+        }
+    }
+
+    /**
+     * 按 EL 字符串执行局部调试：上下文由调用方按历史执行记录的输入快照手工构造，
+     * 不写执行记录历史、不依赖正式链路槽位数据。
+     * <p>
+     * 与试运行共用动态建链、执行与结果组装逻辑；调用方负责在 EL 中只包含选中节点。
+     *
+     * @param elStr     调试 EL（仅选中节点/连续段）
+     * @param context   已按历史输入快照构造的上下文（内部做变量绑定与连接注入）
+     * @param jsonEl    画布节点树（仅用于取 tag→title）
+     * @param variables 变量清单（声明式绑定，可空）
+     * @return 执行结果
+     */
+    public DatabusExecutionResult executeByElWithContext(String elStr, DatabusContext context, CmpProperty jsonEl,
+                                                         List<ChainVariable> variables) {
+        String executionId = generateExecutionId();
+        Date startTime = new Date();
+        log.info("[databus] 开始局部调试(EL 直执) executionId={}", executionId);
+
+        context.bindVariables(variables);
+        injectConnections(context);
+
+        try {
+            String runtimeChainId = PREVIEW_CHAIN_ID + "-" + executionId;
+            LiteFlowChainELBuilder.createChain()
+                .setChainId(runtimeChainId)
+                .setEL(elStr)
+                .build();
+            LiteflowResponse response = flowExecutor.execute2Resp(runtimeChainId, null, context);
+
+            Date endTime = new Date();
+            long costTime = endTime.getTime() - startTime.getTime();
+            Map<String, String> titleByTag = collectTitleByTag(jsonEl);
+            DatabusExecutionResult result = buildResult(executionId, PREVIEW_CHAIN_ID, startTime, endTime, costTime,
+                response, context, titleByTag);
+            logExecution(result);
+            return result;
+        } finally {
+            context.clearLoopState();
             ChainDepthTracker.clear();
         }
     }
@@ -419,7 +433,7 @@ public class DatabusExecutor {
         DatabusExecutionResult result = new DatabusExecutionResult();
         result.setExecutionId(executionId);
         // 总账主键取追踪牌：afterFlow 钩子在 execute2Resp 返回前已同步提交，此处读必落库；
-        // 试运行不挂牌、OFF 档不挂牌，getExecutionTrace() 为 null → recordId 留 null
+        // 试运行与 OFF 档不挂牌，recordId 留 null
         ExecutionTrace trace = context.getExecutionTrace();
         if (trace != null) {
             result.setRecordId(trace.getRecordId());
@@ -474,7 +488,7 @@ public class DatabusExecutor {
     }
 
     /**
-     * 记录执行日志（先日志，存库留待 monitor 阶段）。
+     * 记录执行日志（历史记录由追踪牌 afterFlow 钩子落库）。
      */
     private void logExecution(DatabusExecutionResult result) {
         if (result.isSuccess()) {
@@ -489,8 +503,8 @@ public class DatabusExecutor {
     /**
      * 按链路 log_level 给本次正式执行挂追踪牌（设计档 §4.3）。
      * <ul>
-     *     <li>链路查到：档位取 {@code chain.logLevel}，空值/非法值回退 BASIC（记 warn），
-     *     OFF 不挂牌（完全不落库）；</li>
+     *     <li>链路查到：档位取 {@code chain.logLevel}，空值/非法值回退 BASIC（记 warn）；
+     *     OFF 不挂牌、不落库；</li>
      *     <li>链路查不到：挂 BASIC 牌、chainId 为 null——不拦执行，让 LiteFlow 暴露
      *     ChainNotFound，同时保留一条失败总账；</li>
      *     <li>入参快照在注入连接后拍摄：连接注册表不在 jayway 数据树内，快照只含业务入参。</li>
@@ -506,7 +520,7 @@ public class DatabusExecutor {
                                       DatabusContext context, Date startTime, TriggerSourceEnum triggerSource) {
         String level = resolveLogLevel(chain);
         if (LogLevelEnum.OFF.getCode().equals(level)) {
-            log.info("[databus] 链路 log_level=OFF，本次执行不落执行记录 chainCode={}", chainCode);
+            log.info("[databus] 链路 log_level=OFF，本次执行不写历史记录 chainCode={}", chainCode);
             return;
         }
         Long chainId = chain == null ? null : chain.getId();

@@ -67,8 +67,8 @@ public class DatabusFileAccess {
      * 读取上下文路径上的文件引用，返回句柄清单。
      * <p>
      * 支持单文件描述符、描述符数组、空值；返回值只含元数据，不触发存储下载。
-     * {@code path} 支持两种写法：JSONPath（{@code $.request.files}）或整串表达式
-     * （{@code {{ $.request.files }}}）。
+     * {@code path} 支持两种写法：JSONPath（{@code $.vars.files}）或整串表达式
+     * （{@code {{ $.vars.files }}}）。
      *
      * @param path 上下文路径
      * @return 文件句柄清单；路径为空或不存在时返回空列表

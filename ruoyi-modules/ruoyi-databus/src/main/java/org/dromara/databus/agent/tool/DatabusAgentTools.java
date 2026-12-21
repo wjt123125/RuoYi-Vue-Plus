@@ -372,7 +372,7 @@ public class DatabusAgentTools {
      * 对当前用户的草稿链路发起一次试跑，只回摘要与节点级错误。
      * <p>
      * 与预览页「试运行」共用 {@link org.dromara.databus.service.IDatabusPreviewRunService#run}：生成 EL → 校验 → 真执行 → 汇总。
-     * 试运行不挂牌，不写 {@code databus_execution}、不落快照、不占纠错轮数；整包日志与上下文快照
+     * 试运行不写 {@code databus_execution} 历史记录、不占纠错轮数；整包日志与上下文快照
      * 一律不回传，模型只拿 success / costMs / nodeErrors 做自纠。
      *
      * @param chainId     要试跑的草稿链路 id
@@ -385,13 +385,13 @@ public class DatabusAgentTools {
         + "payloadJson 是试跑入参 JSON，作为上下文根 $；不传按空入参跑。"
         + "outputPaths 是 JSONPath 数组字符串（如 [\"$.user.id\"]），只回这些路径的值；不传则回上下文各顶层字段摘要。"
         + "files 是文件入参数组，每项 {path, attachmentId 或 fileId}：attachmentId 取自当前会话附件，fileId 为已有运行文件；"
-        + "path 指向 payload 里的字段（如 $.request.files），目标为数组时自动追加。文件以 {\"$file\":\"id\"} 描述符进入上下文，"
+        + "path 指向入参字段（如 $.files），目标为数组时自动追加。文件以 {\"$file\":\"id\"} 描述符进入上下文，"
         + "字节不会进入模型上下文；返回的 files 只有文件名、大小与下载地址。"
         + "expect 是断言数组字符串（如 [{\"path\":\"$.count\",\"op\":\"gte\",\"value\":1}]），只做判定不落库。"
         + "执行前受会话审批模式约束：需要审批时返回 errorType=REQUIRE_APPROVAL，确认卡片会由前端展示，"
         + "你只需简短说一句「需要你确认」，不要复述影响清单、不要用文字再问一遍；"
         + "userConfirmed 必须对应本轮收到的【卡片回执】，自行判断传 true 会被拒绝。"
-        + "只能试跑草稿态、自己创建的链路；试跑不发布、不写执行记录，也不占纠错轮数。"
+        + "只能试跑草稿态、自己创建的链路；试跑不发布、不写执行记录历史，也不占纠错轮数。"
         + "失败时按 nodeErrors 改结构后再调 databus_chain_draft_save，不要原样重跑；"
         + "不返回整包日志和上下文快照。身份由服务端会话绑定，不要传 userId 之类的身份参数。")
     public String chainRun(
@@ -400,7 +400,7 @@ public class DatabusAgentTools {
         @ToolParam(description = "是否已得到用户明确同意（用户回复确认后再传 true）", required = false) Boolean userConfirmed,
         @ToolParam(description = "要回传的输出路径，JSONPath 数组字符串；不传回上下文摘要", required = false) String outputPaths,
         @ToolParam(description = "期望断言，JSON 数组字符串 [{path,op,value}]，只判定不落库", required = false) String expect,
-        @ToolParam(description = "文件入参数组 [{path, attachmentId 或 fileId}]；path 如 $.request.files，数组路径自动追加",
+        @ToolParam(description = "文件入参数组 [{path, attachmentId 或 fileId}]；path 如 $.files，数组路径自动追加",
             required = false) List<AgentChainRunFileSupport.FileInput> files) {
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("chainId", chainId);
@@ -705,7 +705,7 @@ public class DatabusAgentTools {
         }
         if (parts.contains(FIELD_SCHEMA)) {
             payload.put("paramSchema",
-                parseJsonQuietly(JsonUtils.toJsonString(new ComponentSchemaBody(schema.fields()))));
+                parseJsonQuietly(JsonUtils.toJsonString(new ComponentSchemaBody(schema.fields(), schema.outputs()))));
             payload.put("dataExample", parseJsonQuietly(schema.dataExample()));
             payload.put("inputSchema", null);
             payload.put("outputSchema", null);

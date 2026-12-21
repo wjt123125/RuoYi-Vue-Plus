@@ -74,7 +74,7 @@ public class FileBindingService {
      * 递归收集描述符；命中描述符后不再向下遍历。
      *
      * @param value 当前节点
-     * @param path  当前路径（如 $.request.files[0]）
+     * @param path  当前路径（如 $.files[0]）
      * @param out   收集结果
      */
     private void collect(Object value, String path, List<FileRef> out) {

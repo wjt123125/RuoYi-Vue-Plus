@@ -15,9 +15,9 @@ import org.dromara.databus.context.DatabusContext;
  * <p>
  * FOR 算子的条件位节点：EL 形态
  * {@code FOR(forLoop.tag("forLoop1").data("{...}")).DO(...)}，
- * {@link #processFor()} 返回循环次数，LiteFlow 从 0 开始逐轮执行 DO 表达式，
- * 体内节点通过 {@code this.getLoopIndex()} 或数据总线约定的
- * {@code $i}（可由 indexVar 自定义）拿到当前轮下标。
+ * {@link #processFor()} 返回循环次数，LiteFlow 从 0 开始逐轮执行 DO 表达式；
+ * 每轮当前轮序号写本节点产出的「序号」字段，循环体内用
+ * {@code $.nodes.<循环节点标识>.序号} 读取。
  *
  * @author databus
  */
@@ -25,7 +25,7 @@ import org.dromara.databus.context.DatabusContext;
 @LiteflowComponent("forLoop")
 @DatabusCmp(
     code = "forLoop", name = "计数循环组件", icon = "ph:number-circle-one", color = "#67c23a",
-    description = "FOR 算子条件位：count 填循环次数（整数或 {{ $.路径 }} 表达式），体内用 $i 引用当前轮下标；indexVar 可自定义下标名",
+    description = "FOR 算子条件位：count 填循环次数（整数或 {{ $.路径 }} 表达式），体内用 {{ $.nodes.循环标识.序号 }} 引用当前轮下标",
     nodeType = NodeTypeKind.FOR, cfg = ForLoopConfig.class, sort = 40,
     outputs = {
         @DatabusOut(name = "序号", type = "number", description = "当前轮序号（从 0 开始）"),
@@ -41,8 +41,8 @@ public class ForLoopComponent extends NodeForComponent {
             throw new ServiceException("计数循环缺少 count 配置（tag=" + this.getTag() + "）");
         }
         DatabusContext ctx = this.getContextBean(DatabusContext.class);
-        // 先注册本层变量名：自定义名校验（超 3 层/重名）在此抛错，早于循环体执行
-        LoopSupport.registerLoopVar(this, ctx, cfg.getIndexVar());
+        // 先登记本层循环节点标识：超深校验在此抛错，早于循环体执行
+        LoopSupport.registerLoopTag(this, ctx);
 
         int count = resolveCount(cfg.getCount(), ctx);
         if (count < 0) {
@@ -64,7 +64,7 @@ public class ForLoopComponent extends NodeForComponent {
             if (trimmed.matches("-?\\d+")) {
                 return Integer.parseInt(trimmed);
             }
-            // 表达式（含外层 $i 占位）走上下文统一解析
+            // 表达式（可引用外层循环产出）走上下文统一解析
             Object value = ctx.resolve(trimmed);
             if (value instanceof Number number) {
                 return number.intValue();

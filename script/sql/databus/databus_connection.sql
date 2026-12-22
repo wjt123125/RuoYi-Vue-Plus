@@ -120,6 +120,7 @@ values
 --   真正可选的开关（topK / stopSequences / extraBody / 思考模式参数名与可选值）保持不写，
 --   写入会把「未启用」变成有值的假启用。
 -- 幂等：先按主键或 connection_id 删旧种子再插入。
+-- 2026-12-22：不再种 deepseek-flash，AI 节点统一指向 qwen3.8-flash，重跑脚本不会恢复 llm-deepseek 连接。
 -- ----------------------------
 delete from databus_connection
  where id in (1762000000000020011, 1762000000000020012)
@@ -135,11 +136,4 @@ values
    'Y',
    (select dept_id from sys_user where user_name = 'test'),
    (select user_id from sys_user where user_name = 'test'),
-   sysdate(), '0', '示例：阿里云百炼 OpenAI 兼容接口；地址/密钥/模型名按实际环境在连接管理页修改'),
-  (1762000000000020012, 'llm-deepseek', 'deepseek-flash', 'llm',
-   '{"protocol":"openai","modelFamily":"generic","model":"deepseek-flash","baseUrl":"https://api.deepseek.com","temperature":0.2,"topP":1.0,"maxTokens":1024,"presencePenalty":0,"frequencyPenalty":0,"contextWindow":128000,"timeoutSeconds":60,"supportsVision":false,"jsonCapability":"object"}',
-   '{"apiKey":"sk-5e113357998b4a0e826d153c2f2d0e51"}',
-   'Y',
-   (select dept_id from sys_user where user_name = 'test'),
-   (select user_id from sys_user where user_name = 'test'),
-   sysdate(), '0', '示例：DeepSeek 官方接口；地址/密钥/模型名按实际环境在连接管理页修改');
+   sysdate(), '0', '示例：阿里云百炼 OpenAI 兼容接口；地址/密钥/模型名按实际环境在连接管理页修改');

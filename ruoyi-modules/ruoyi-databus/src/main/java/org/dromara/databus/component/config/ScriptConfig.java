@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * 脚本节点（script 普通脚本 / booleanScript 条件脚本）的节点参数。
  * <p>
- * 两物料共用此 cfg，由 {@code DatabusExecutor.registerScriptNodes} 在试运行建链前
+ * 两物料共用此 cfg，由 {@code DatabusExecutor.registerScriptNodes} 在试运行/局部调试建链前
  * 解析画布 properties.data 后用 {@code LiteFlowNodeBuilder} 注册脚本节点。
  * <pre>
  * {

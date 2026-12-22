@@ -87,13 +87,6 @@ public class PreviewRunVo implements Serializable {
      */
     private LocalDateTime debugSourceStartTime;
 
-    public static PreviewRunVo ok(String elStr) {
-        PreviewRunVo vo = new PreviewRunVo();
-        vo.setElStr(elStr);
-        vo.setValid(Boolean.TRUE);
-        return vo;
-    }
-
     public static PreviewRunVo fail(String elStr, String message) {
         PreviewRunVo vo = new PreviewRunVo();
         vo.setElStr(elStr);

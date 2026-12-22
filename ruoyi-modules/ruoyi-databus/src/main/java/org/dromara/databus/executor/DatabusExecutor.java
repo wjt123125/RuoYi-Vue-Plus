@@ -255,7 +255,7 @@ public class DatabusExecutor {
     /**
      * 把画布树里的脚本节点（script 普通脚本 / booleanScript 条件脚本）注册到 FlowBus。
      * <p>
-     * <b>仅服务试运行</b>（{@code executeByEl} 路径）：脚本节点不是 Spring bean（无
+     * <b>仅服务试运行/局部调试</b>（{@code executeByEl} / {@code executeByElWithContext} 路径）：脚本节点不是 Spring bean（无
      * {@code @LiteflowComponent}），不能像 Java 组件那样靠启动扫描注册，必须在 EL 编译/执行前
      * 用 {@link LiteFlowNodeBuilder} 动态注册。已发布链路的脚本节点由 Rule-DB 的 lf_script 表
      * 懒加载（发布时 {@code ChainRuleDbPublisher} 推送），不走本方法。
@@ -265,7 +265,7 @@ public class DatabusExecutor {
      * 最外层再兜一道遍历异常，失败后让后续 EL 编译暴露真实问题（nodeId 缺失会在 setEL 时
      * 抛 NodeBuildException，调用方 catch 后返回失败结果）。
      * <p>
-     * 调用时机：试运行服务在 generateEL/EL 校验之前调用——
+     * 调用时机：试运行/局部调试服务在 generateEL/EL 校验之前调用——
      * validate 会查 FlowBus.getNodeMap，未注册的 nodeId 会导致校验失败。
      *
      * @param jsonEl 画布组件树根（null 直接返回）

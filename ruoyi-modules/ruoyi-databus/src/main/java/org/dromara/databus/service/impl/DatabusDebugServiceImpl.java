@@ -421,9 +421,7 @@ public class DatabusDebugServiceImpl implements IDatabusDebugService {
     }
 
     private CmpProperty buildSyntheticTree(List<CmpProperty> leaves) {
-        if (leaves.size() == 1) {
-            return copyLeaf(leaves.get(0));
-        }
+        // EL 生成器只接受 THEN/IF 等操作符为根，单节点也必须包一层 THEN
         CmpProperty root = new CmpProperty();
         root.setType("THEN");
         List<CmpProperty> children = new ArrayList<>();
@@ -452,7 +450,7 @@ public class DatabusDebugServiceImpl implements IDatabusDebugService {
     private void validateContextJson(String inputJson) {
         Object parsed;
         try {
-            parsed = JsonCodec.parse(inputJson);
+            parsed = JsonCodec.parseStrict(inputJson);
         } catch (Exception e) {
             throw new DebugException("调试输入不是合法 JSON（可能快照已被截断或手工修改有误）：" + e.getMessage());
         }

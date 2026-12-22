@@ -50,7 +50,7 @@ public @interface DatabusProp {
     String placeholder() default "";
 
     /**
-     * 字段表达式角色：DATA 要数据（{{ }} 求值）/ TARGET 起名字（裸路径）/ LITERAL 普通字面量（缺省）。
+     * 字段表达式角色：DATA 要数据（{{ }} 求值）/ TARGET 路径文本（JSONPath，不求值）/ LITERAL 普通字面量（缺省）。
      */
     ExprRole exprRole() default ExprRole.LITERAL;
 

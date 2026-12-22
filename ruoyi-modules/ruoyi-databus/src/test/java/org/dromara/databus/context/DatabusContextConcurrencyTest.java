@@ -21,17 +21,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link DatabusContext} 并发安全回归测试（2026-09-27 ReentrantReadWriteLock 修复配套）。
+ * {@link DatabusContext} 并发安全回归测试：守住读写锁这条不变量。
  * <p>
- * 缺陷背景见 docs/wiki/databus-context-concurrency.md：jayway 底层是普通
+ * 要防的竞态见 docs/databus-context-concurrency.md：jayway 底层是普通
  * {@code LinkedHashMap}，WHEN 并行下多个分支在<b>同一个上下文根 Map</b>上并发
- * {@code createPath}（pathExists→put 的 check-then-act 复合操作），修复前高概率
+ * {@code createPath}（pathExists→put 的 check-then-act 复合操作），不加锁会高概率
  * 丢键 / {@link java.util.ConcurrentModificationException}；分支完成时步骤采集
  * 并发序列化 JSON 也可能撞上其他分支的写入。
  * <p>
  * 本类为<b>不依赖 Spring</b> 的纯并发锤测：用 {@link CyclicBarrier} 起跑门让所有
  * 写线程在同一瞬间打向同一个根 Map（空 Map 首批 put 正落在扩容窗口），重复数百轮
- * 放大竞态。修复前应高概率失败，修复后必须零异常、零丢键。
+ * 放大竞态。只要锁被改坏，这里必须炸出来；正常状态是零异常、零丢键。
  *
  * @author databus
  */

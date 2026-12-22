@@ -9,7 +9,7 @@
  *   <li>{@code introspect} —— CfgIntrospector，无 Spring 纯函数，Java 件与第二步 javax-pro 脚本件共用；</li>
  *   <li>{@code registry} / {@code scanner} —— 内存注册中心与容器启动后的一次性扫描。</li>
  * </ul>
- * 设计依据：docs/wiki/databus-schema-driven-form.md §3、§4。
+ * 设计依据：docs/databus-schema-driven-form.md §3、§4。
  *
  * @author databus
  */

@@ -22,7 +22,6 @@ import org.dromara.databus.util.PathResolver;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,11 +72,11 @@ public class DatabusContext {
 
     /**
      * 数据空间与连接表的读写锁：保护 WHEN 并行下对共享 jayway 文档树的并发访问
-     * （底层是普通 LinkedHashMap/ArrayList，详见 docs/wiki/databus-context-concurrency.md）。
+     * （底层是普通 LinkedHashMap/ArrayList，详见 docs/databus-context-concurrency.md）。
      * <p>锁分配：
      * <ul>
      *     <li>读锁：{@code read* / resolve / resolveMixedPath / exists /
-     *     snapshotDataSpace / toJsonString / getConnection / allConnections}；</li>
+     *     snapshotDataSpace / toJsonString / getConnection}；</li>
      *     <li>写锁：{@code write / output / registerConnection}；
      *     private 的 {@code createPath} 不单独加锁，契约上只允许在已持有写锁时调用。</li>
      * </ul>
@@ -97,7 +96,7 @@ public class DatabusContext {
     private final ThreadLocal<String> stepSummary = new ThreadLocal<>();
 
     /**
-     * 循环状态（FOR/WHILE/ITERATOR，详见 docs/wiki/databus-loop-component.md）。
+     * 循环状态（FOR/WHILE/ITERATOR，详见 docs/databus-loop-component.md）。
      * <p>
      * 状态全部线程隔离：WHEN 并行体在工作线程执行时各自重建，不与主线程或其他分支串台。
      * 由节点执行前的生命周期钩子驱动（{@code LoopSupport.syncBeforeNode}），组件与上下文
@@ -577,13 +576,6 @@ public class DatabusContext {
     }
 
     /**
-     * 列出当前上下文所有已注册连接实例（不可变视图）。
-     */
-    public Map<String, Connection> allConnections() {
-        return withReadLock(() -> Collections.unmodifiableMap(connections));
-    }
-
-    /**
      * 把当前上下文序列化为 JSON 字符串。
      */
     public String toJsonString() {
@@ -743,7 +735,7 @@ public class DatabusContext {
      * <p>
      * <b>加锁契约：本方法不自行加锁，调用方必须已持有写锁。</b>
      * 内部含 pathExists→put 的 check-then-act 复合操作，只有在写锁保护下才原子
-     * （详见 docs/wiki/databus-context-concurrency.md §5）。
+     * （详见 docs/databus-context-concurrency.md §5）。
      */
     private void createPath(String path) {
         if (path == null || !path.startsWith("$.")) {

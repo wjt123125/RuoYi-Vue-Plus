@@ -1,7 +1,6 @@
 package org.dromara.databus.domain.bo;
 
 import lombok.Data;
-import org.dromara.databus.el.bean.ChainInputParam;
 import org.dromara.databus.el.bean.ChainVariable;
 import org.dromara.databus.el.bean.CmpProperty;
 
@@ -29,11 +28,6 @@ public class PreviewRunBo implements Serializable {
      * 执行入参 JSON 字符串，解析后作为上下文文档根（{@code $}）；为空时上下文为空文档。
      */
     private String requestJson;
-
-    /**
-     * 链路入参登记表（执行前据此做必填校验；默认值不参与，前端只传登记结构）。
-     */
-    private List<ChainInputParam> inputParams;
 
     /**
      * 变量清单（试运行同样按清单做声明式绑定与 INPUT 变量必填校验）。

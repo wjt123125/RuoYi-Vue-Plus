@@ -15,7 +15,7 @@
  *       {@link org.dromara.databus.el.parser.selector.ParserSelector} 路由。</li>
  * </ol>
  *
- * <p>技术文档：见 {@code docs/wiki/databus-el-express-parser.md}。</p>
+ * <p>技术文档：见 {@code docs/databus-el-express-parser.md}。</p>
  *
  * @author databus
  */

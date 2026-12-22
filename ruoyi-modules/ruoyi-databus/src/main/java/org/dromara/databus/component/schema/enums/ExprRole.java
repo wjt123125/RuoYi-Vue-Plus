@@ -13,6 +13,11 @@ public enum ExprRole {
     /** 要数据：值为常量或 {@code {{ $.nodes.<节点>.<字段> }}} 表达式，渲染 ExprInput/ExprValue。 */
     DATA,
 
-    /** 起名字：裸 JSONPath（不求值），渲染 PathInput。 */
+    /**
+     * 路径文本：值是 JSONPath，但不做 {@code {{ }}} 求值（这是它与 DATA 的唯一区别），渲染 PathInput。
+     * <p>
+     * 是「读取定位路径」（如 dataPatch 的 target）还是「结果字段路径」（如 fieldMap 的 to），
+     * 由各字段自己的 description 说明，角色本身不表态。
+     */
     TARGET
 }

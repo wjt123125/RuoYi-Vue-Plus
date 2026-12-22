@@ -1,6 +1,5 @@
 package org.dromara.databus.component;
 
-import com.jayway.jsonpath.TypeRef;
 import com.yomahub.liteflow.core.NodeComponent;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
@@ -14,11 +13,11 @@ import java.util.Map;
 /**
  * 数据总线组件基类。
  * <p>
- * 继承 LiteFlow {@link NodeComponent}，封装从 {@link DatabusContext} 取参 / 写参的通用方法，
- * 对应原系统 {@code BaseProcessor} 的 JSONPath get/save 能力，但去除 BPM 运行时依赖。
+ * 继承 LiteFlow {@link NodeComponent}，封装从 {@link DatabusContext} 取参 / 写参的通用方法，无 BPM 运行时依赖。
  * <p>
- * 子类只需实现 {@link #process()}，在其中通过 {@link #get(String)} 读上下文、{@link #output(String, Object)}
- * 写自己的产出区（{@code $.nodes.<节点标识>.<字段>}），无需关心 LiteFlow slot 与上下文获取细节。
+ * 子类只需实现 {@link #process()}：读走 {@link #get(String)} 系列（上下文任意合法路径），
+ * 写只走 {@link #output(String, Object)}（固定落自己的产出区 {@code $.nodes.<节点标识>.<字段>}），
+ * 无需关心 LiteFlow slot 与上下文获取细节。
  *
  * @author databus
  */
@@ -39,13 +38,6 @@ public abstract class DatabusNodeComponent extends NodeComponent {
      */
     protected <T> T get(String path) {
         return getDatabusContext().read(path);
-    }
-
-    /**
-     * 从上下文读取指定路径的值并按 {@link TypeRef} 转换。
-     */
-    protected <T> T get(String path, TypeRef<T> typeRef) {
-        return getDatabusContext().read(path, typeRef);
     }
 
     /**
@@ -133,7 +125,7 @@ public abstract class DatabusNodeComponent extends NodeComponent {
      * 摘要中禁止出现：成败词（成功/失败/完成/已创建/已启动等）、耗时、tag 与组件名，
      * 以及无行动意义的流水信息（如「响应 N 字节」）。区分业务分支状态的词不算违规
      * （如「此前已结束」「成功 N 个任务」）。准则与反例见
-     * {@code docs/wiki/databus-preview-step-result.md} §3。
+     * {@code docs/databus-preview-step-result.md} §3。
      *
      * @param text 结果摘要，如 {@code "新建 BO 2 个：BO-001、BO-002"}
      */

@@ -50,7 +50,7 @@ public class ExecutionFileVo implements Serializable {
     private String direction;
 
     /**
-     * 首次绑定的上下文路径（如 {@code $.files[0]}）。
+     * 首次绑定的入参 JSON 路径（相对 payloadJson 根，如 {@code $.files[0]}；不是运行时上下文根区）。
      */
     private String path;
 

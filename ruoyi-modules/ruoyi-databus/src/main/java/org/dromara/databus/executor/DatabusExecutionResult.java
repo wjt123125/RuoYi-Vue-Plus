@@ -86,7 +86,7 @@ public class DatabusExecutionResult {
         private String summary;
 
         /**
-         * 该步数据空间 {@code $.<tag>} 子树的当场 JSON 快照（点击行在抽屉中展示全量明细）。
+         * 该步数据空间 {@code $.nodes.<tag>} 子树的当场 JSON 快照（点击行在抽屉中展示全量明细）。
          */
         private String detailJson;
 

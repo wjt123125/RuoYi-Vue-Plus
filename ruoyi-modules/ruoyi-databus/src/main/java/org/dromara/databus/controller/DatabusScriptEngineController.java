@@ -24,7 +24,7 @@ import java.util.Set;
  * 供前端脚本物料 language 下拉动态生成。装哪个引擎 jar 出现哪个语言；
  * 与 connector 物料市场同一思路，未来语言包热生效。
  *
- * <p>规格档：{@code docs/wiki/databus-script-component.md} §4 语言引擎 SPI 热插拔。
+ * <p>规格档：{@code docs/databus-script-component.md} §4 语言引擎 SPI 热插拔。
  * 一期仅装 {@code liteflow-script-groovy}，故仅返回 "groovy"。
  *
  * @author databus

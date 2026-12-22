@@ -23,8 +23,8 @@ import java.util.Objects;
  * （SwitchCondition 源码按 targetList 中表达式的 tag 比对），使分支可以是任意
  * THEN/WHEN 表达式且各分支节点仍保留自己的数据空间 tag。
  * <p>
- * 本档不提供 DEFAULT 兜底：全部未命中抛带当前值与候选清单的业务异常，
- * DEFAULT 分支与 BREAK 一并列入后续迭代（见规格档 §6）。
+ * 刻意不提供 DEFAULT 兜底：全部未命中就抛带当前值与候选清单的业务异常，
+ * 让配置漏项在执行期立刻暴露，而不是静默走一条没人写过的分支。
  *
  * @author databus
  */
@@ -73,7 +73,7 @@ public class SwitchRouteComponent extends NodeSwitchComponent {
 
     /**
      * 相等判断：两个数字按数值比较（避免 Integer 200 与 Long 200 不相等），其余走 Objects.equals。
-     * 与 {@code ConditionComponent} 的比较口径保持一致。
+     * 与 condition 组件（DB 脚本件）的比较口径保持一致，同一份数据在两处判断结论必须相同。
      */
     private boolean equalsValue(Object actual, Object expected) {
         if (actual instanceof Number a && expected instanceof Number b) {

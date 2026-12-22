@@ -7,7 +7,7 @@
  * <p>
  * 循环产出（{@code $.nodes.<循环标识>.序号}/{@code 元素}）的线程级维护见
  * {@link org.dromara.databus.context.DatabusContext} 与本包 {@code LoopSupport}，
- * 规格见 {@code docs/wiki/databus-loop-component.md}。
+ * 规格见 {@code docs/databus-loop-component.md}。
  *
  * @author databus
  */

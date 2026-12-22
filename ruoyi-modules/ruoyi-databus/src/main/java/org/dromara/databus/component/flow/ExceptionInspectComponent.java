@@ -19,13 +19,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * CATCH 异常处理体（DO）内的「验票员」：LiteFlow 的 CATCH 只兜底不分类、switchRoute
  * 只会等值比较不会 instanceof，本组件补上「认出异常类型」这一步——从 slot 读取被捕获的
  * 异常，按配置顺序做类型匹配（有序 + 子类语义 + 可选 cause 链追查），把结果写入本节点
- * tag 命名空间，再交 switchRoute 按 {@code $.<tag>.type} 等值分流。
+ * 产出区，再交 switchRoute 按 {@code $.nodes.<tag>.type} 等值分流。
  * <p>
- * 输出（统一 tag 命名空间契约）：
+ * 输出（统一落自己的产出区 {@code $.nodes.<tag>}）：
  * <ul>
- *   <li>{@code $.<tag>.type}：命中的路由名，全部未命中取 defaultType（缺省 OTHER）；</li>
- *   <li>{@code $.<tag>.className}：实际捕获异常的全限定类名；</li>
- *   <li>{@code $.<tag>.message}：异常消息（null 落空串，避免下游拼出字面量 null）。</li>
+ *   <li>{@code type}：命中的路由名，全部未命中取 defaultType（缺省 OTHER）；</li>
+ *   <li>{@code className}：实际捕获异常的全限定类名；</li>
+ *   <li>{@code message}：异常消息（null 落空串，避免下游拼出字面量 null）。</li>
  * </ul>
  *
  * @author databus
@@ -39,7 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
     color = "#e6a23c",
     group = "other",
     sort = 60,
-    description = "CATCH 异常处理体内使用：按对照表顺序 instanceof 识别异常类型（支持子类、可追查 cause），输出 $.<tag>.type/className/message，再接 SWITCH 分流",
+    description = "CATCH 异常处理体内使用：按对照表顺序 instanceof 识别异常类型（支持子类、可追查 cause），输出 type/className/message 到本节点产出区，再接 SWITCH 分流",
     cfg = ExceptionInspectConfig.class,
     dataExample = """
         {"routes":[{"type":"ARGUMENT","className":"java.lang.IllegalArgumentException"},{"type":"NPE","className":"java.lang.NullPointerException"}],"matchCause":true,"defaultType":"OTHER"}

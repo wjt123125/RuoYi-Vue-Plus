@@ -152,7 +152,6 @@ public class AgentChainRunToolSupport {
 
         PreviewRunBo bo = new PreviewRunBo();
         bo.setJsonEl(chain.getCmpProperty());
-        bo.setInputParams(chain.getInputParams());
         bo.setRequestJson(effectivePayload);
         PreviewRunVo result = previewRunService.run(bo);
         if (confirmed) {

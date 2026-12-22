@@ -11,8 +11,9 @@ import java.util.Map;
 /**
  * 执行记录 JSON 截断器。
  * <p>
- * 节点输入/输出快照可能包含整树数据，落库列有字节上限；超过 64KB 时替换为
- * 仍可被 JSON 解析的摘要对象：{@code _truncated / originalChars / sha256 / preview}。
+ * 节点输入/输出快照可能包含整树数据。落库列是 longtext，64KB 是自设阈值，
+ * 目的是防单行膨胀与批量落库放大；超过阈值时替换为仍可被 JSON 解析的摘要对象：
+ * {@code _truncated / originalChars / sha256 / preview}。
  * 只截断执行记录里的 JSON 文本，业务数据空间与明细 payload 不受影响。
  *
  * @author databus
@@ -20,7 +21,7 @@ import java.util.Map;
 public final class TraceJsonTruncator {
 
     /**
-     * 原样保留的字节上限（64KB）。
+     * 原样保留的字节阈值（64KB；自设上限，不是列的存储上限）。
      */
     private static final int MAX_BYTES = 65536;
 

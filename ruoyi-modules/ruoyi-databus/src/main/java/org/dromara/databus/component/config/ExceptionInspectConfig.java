@@ -57,7 +57,7 @@ public class ExceptionInspectConfig {
     public static class Route {
 
         /**
-         * 路由名：写入 {@code $.<tag>.type}，需与下游 switchRoute 的分支名一致。
+         * 路由名：写入本节点产出区的 {@code type} 字段，需与下游 switchRoute 的分支名一致。
          */
         @DatabusProp(label = "路由名", required = true, placeholder = "ARGUMENT")
         private String type;

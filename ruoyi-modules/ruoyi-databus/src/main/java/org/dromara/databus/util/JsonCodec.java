@@ -82,12 +82,4 @@ public final class JsonCodec {
             return null;
         }
     }
-
-    /**
-     * 把任意对象（通常是 Map / POJO）转换为指定类型对象。
-     * <p>通过 ObjectMapper.convertValue 直接转换，失败时抛 {@link RuntimeException}（配置错误不应静默）。
-     */
-    public static <T> T convertValue(Object fromValue, Class<T> toType) {
-        return MAPPER.convertValue(fromValue, toType);
-    }
 }

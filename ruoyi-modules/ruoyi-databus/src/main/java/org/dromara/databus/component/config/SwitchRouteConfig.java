@@ -39,7 +39,7 @@ public class SwitchRouteConfig {
 
         /**
          * 比较值：常量（字符串/数字/布尔），或 {@code {{ $.nodes.<节点>.<字段> }}} 表达式 /
-         * {@code $.nodes.<循环标识>.序号} 循环产出（执行前经上下文解析）。
+         * {@code $.nodes.<循环标识>.index} 循环产出（执行前经上下文解析）。
          * 两个数字按数值比较（Integer 200 与 Long 200 视为相等）。
          */
         private Object value;

@@ -1,20 +1,18 @@
 package org.dromara.databus.component.flow;
 
 import com.yomahub.liteflow.core.NodeComponent;
-import com.yomahub.liteflow.core.NodeForComponent;
-import com.yomahub.liteflow.core.NodeIteratorComponent;
 import org.dromara.databus.context.DatabusContext;
 
 import static org.dromara.databus.constant.ChainConstants.PROBE_HARD_LIMIT;
 
 /**
- * 循环产出（序号 / 元素）与 LiteFlow 循环下标的对接工具（规格档 databus-loop-component.md §3）。
+ * 循环产出（index / item）与 LiteFlow 循环下标的对接工具（规格档 databus-loop-component.md §3）。
  * <p>
  * 组件不感知循环进出：全局节点生命周期钩子在每个节点执行前调
  * {@link #syncBeforeNode}，由 LiteFlow 的 {@link NodeComponent#getLoopIndex()} /
  * {@link NodeComponent#getPreNLoopIndex} 探测当前节点所处的真实循环深度，驱动
- * {@link DatabusContext#reconcileLoopOutputs} 进层登记循环节点标识、逐轮把「序号」「元素」
- * 写进 {@code $.nodes.<循环标识>} 产出区、出层截断栈。
+ * {@link DatabusContext#reconcileLoopOutputs} 按层槽位登记循环节点标识、逐轮把 index / item
+ * 写进 {@code $.nodes.<循环标识>} 产出区、出层清理深层槽位。
  * <p>
  * 关键机制（LiteFlow 2.16.3.1 源码实证，2.16.1.x 起一致）：
  * <ul>
@@ -24,8 +22,8 @@ import static org.dromara.databus.constant.ChainConstants.PROBE_HARD_LIMIT;
  *     <li>{@code LoopCondition.setLoopIndex} 经 {@code LiteflowMetaOperator.getNodes}
  *     （递归收集 DO 表达式内全部节点）把外层下标压到内层循环控制节点自己的栈上，
  *     故嵌套循环的控制组件在 processFor/processIterator 时探测到的是<b>外层</b>深度；</li>
- *     <li>0 轮循环的控制组件已登记待消费标识但循环体从未执行——下个循环控制节点
- *     执行前统一清残留，避免它被后续无关循环错配。</li>
+ *     <li>0 轮循环的控制组件已登记本层标识但循环体从未执行——该槽位会被同层下一次登记覆盖，
+ *     或在节点前对账时按探测深度被清掉，不会被后续无关循环错配。</li>
  * </ul>
  *
  * @author databus
@@ -56,21 +54,17 @@ public final class LoopSupport {
      */
     public static void registerLoopTag(NodeComponent loopCmp, DatabusContext ctx) {
         int nextDepth = probeDepth(loopCmp) + 1;
-        ctx.pushPendingLoopTag(loopCmp.getTag(), nextDepth);
+        ctx.registerLoopTag(loopCmp.getTag(), nextDepth);
     }
 
     /**
-     * 节点执行前对账：清 0 轮循环残留的待消费标识（仅循环控制节点），
-     * 再按探测到的真实深度重建本线程循环标识栈并刷新「序号」「元素」产出。
+     * 节点执行前对账：按探测到的真实深度截断深层循环槽位，并刷新各层 index / item 产出。
      * <p>
      * 各层取值：最内层 = {@code getLoopIndex()} / {@code getCurrLoopObj()}；
      * 第 d 层（d &lt; depth）= {@code getPreNLoopIndex(depth - d)} / {@code getPreNLoopObj(depth - d)}
      * （Node 栈按下标条件 hashCode 分层，嵌套天然隔离）。
      */
     public static void syncBeforeNode(NodeComponent cmp, DatabusContext ctx) {
-        if (cmp instanceof NodeForComponent || cmp instanceof NodeIteratorComponent) {
-            ctx.clearPendingLoopTags();
-        }
         int depth = probeDepth(cmp);
         ctx.reconcileLoopOutputs(depth,
             d -> d == depth ? cmp.getLoopIndex() : cmp.getPreNLoopIndex(depth - d),

@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  *     <li>不含 {@code {{}：原样传递（普通字面量走此路径）</li>
  * </ul>
  * 引用语法只有 {@code $.nodes.*} / {@code $.vars.*} / {@code $.input.*} 三形态；
- * 循环内用 {@code $.nodes.<循环标识>.序号} 取当前轮序号。
+ * 循环内用 {@code $.nodes.<循环标识>.index} 取当前轮序号。
  *
  * @author databus
  */

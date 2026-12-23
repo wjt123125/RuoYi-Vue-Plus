@@ -5,7 +5,7 @@
  * NodeSwitchComponent，作为 FOR/ITERATOR/SWITCH 算子的条件位节点使用；
  * WHILE 不需要专用组件，复用 {@code logical} 包的布尔条件组件。
  * <p>
- * 循环产出（{@code $.nodes.<循环标识>.序号}/{@code 元素}）的线程级维护见
+ * 循环产出（{@code $.nodes.<循环标识>.index}/{@code item}）的线程级维护见
  * {@link org.dromara.databus.context.DatabusContext} 与本包 {@code LoopSupport}，
  * 规格见 {@code docs/databus-loop-component.md}。
  *

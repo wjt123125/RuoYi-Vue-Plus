@@ -39,7 +39,7 @@ class VariableValidatorTest {
         bind.setField("金额");
         ChainVariable computed = var("是否大额", "boolean", ChainVariable.SOURCE_COMPUTED);
         computed.setNodeId("计算变量1");
-        computed.setField("结果");
+        computed.setField("result");
 
         assertDoesNotThrow(() -> InputParamValidator.validateVariableDefs(List.of(input, bind, computed)));
     }

@@ -13,7 +13,7 @@ import java.util.List;
  * <pre>
  * {
  *   "language": "groovy",                       // 缺省 "groovy"，须为后端已装引擎清单内取值
- *   "script":   "def v = databusContext.read('$.vars.订单号'); databusContext.output('script1', '结果', v)"
+ *   "script":   "def v = databusContext.read('$.vars.订单号'); databusContext.output('script1', 'result', v)"
  * }
  * </pre>
  *

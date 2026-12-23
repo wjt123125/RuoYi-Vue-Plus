@@ -59,7 +59,7 @@ public class NodeStepResultCollector implements PostProcessNodeExecuteLifeCycle 
             if (context == null) {
                 return;
             }
-            // 按当前节点探测到的循环深度刷新循环产出（进层登记/出层截断/逐轮刷新序号与元素）
+            // 按当前节点探测到的循环深度对齐循环槽位，并逐轮刷新各层 index 与 item 产出
             LoopSupport.syncBeforeNode(cmp, context);
             // FULL 档执行记录：拍节点执行前数据树整树快照（ThreadLocal 线程隔离，after 消费）
             ExecutionTrace trace = context.getExecutionTrace();

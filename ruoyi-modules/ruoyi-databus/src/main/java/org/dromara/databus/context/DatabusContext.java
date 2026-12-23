@@ -20,12 +20,12 @@ import org.dromara.databus.service.IDatabusFileService;
 import org.dromara.databus.util.JsonCodec;
 import org.dromara.databus.util.PathResolver;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
@@ -102,18 +102,18 @@ public class DatabusContext {
      * 由节点执行前的生命周期钩子驱动（{@code LoopSupport.syncBeforeNode}），组件与上下文
      * 自身不感知循环进出：
      * <ul>
-     *     <li>{@link #loopTagStack}：当前线程仍在体的循环节点标识栈（外→内），
-     *     深度由 LiteFlow 的 getLoopIndex/getPreNLoopIndex 探测，进层压标识、出层截断；</li>
-     *     <li>{@link #pendingLoopTags}：循环控制组件（forLoop/iteratorLoop）在
-     *     processXxx 时登记的本层节点标识，首个循环体节点执行前被消费一次；
-     *     0 轮循环残留的待消费标识由下一个循环控制节点执行前的钩子清空；</li>
-     *     <li>每轮按栈内标识把「序号」「元素」写进 {@code $.nodes.<循环标识>} 产出区，
-     *     循环体内以 {@code $.nodes.<循环标识>.序号} / {@code .元素} 读取。</li>
+     *     <li>{@link #loopTagsByDepth}：当前线程各循环层的循环节点标识槽位（层号 1 基 → 节点标识），
+     *     深度由 LiteFlow 的 getLoopIndex/getPreNLoopIndex 探测；循环控制组件在 processXxx 时
+     *     直接写入本层槽位（覆盖同层 0 轮残留并清掉更深槽位），每个节点执行前按当前深度对账：</li>
+     *     <li>出层（深度变浅）时清掉更深槽位，回到 0 层清空全部；</li>
+     *     <li>每轮按各层槽位把 index / item 写进 {@code $.nodes.<循环标识>} 产出区，
+     *     循环体内以 {@code $.nodes.<循环标识>.index} / {@code .item} 读取。</li>
      * </ul>
+     * 按层槽位存放：嵌套循环的控制节点本身是外层循环体首个节点时，外层槽位已就位、
+     * 不会被误清，也不依赖跨层消费顺序。
      */
-    private final ThreadLocal<Deque<String>> loopTagStack = ThreadLocal.withInitial(ArrayDeque::new);
-
-    private final ThreadLocal<Deque<String>> pendingLoopTags = ThreadLocal.withInitial(ArrayDeque::new);
+    private final ThreadLocal<NavigableMap<Integer, String>> loopTagsByDepth =
+        ThreadLocal.withInitial(TreeMap::new);
 
     /**
      * 变量清单的声明式绑定：变量名 → 来源节点产出（{@code $.nodes.<nodeId>.<field>}）。
@@ -601,19 +601,22 @@ public class DatabusContext {
         return value;
     }
 
-    // ==================== 循环产出（序号 / 元素） ====================
+    // ==================== 循环产出（index / item） ====================
 
     /**
-     * 循环控制组件在 processFor/processIterator 中登记本层循环节点标识。
+     * 循环控制组件在 processFor/processIterator 中登记本层循环节点标识到对应层槽位。
      * <p>
-     * 此刻循环体尚未执行，标识先入待消费队列；首个循环体节点执行前的生命周期钩子
-     * 探测到深度增加时按序消费（{@link #reconcileLoopOutputs}），把「序号」「元素」
-     * 写进 {@code $.nodes.<循环标识>} 产出区。
+     * 此刻循环体尚未执行；写入槽位后，本层循环体节点执行前由 {@link #reconcileLoopOutputs}
+     * 按槽位把 index / item 写进 {@code $.nodes.<循环标识>} 产出区。
+     * 同层 0 轮残留直接被覆盖，更深层残留一并清掉。
      *
      * @param tag   循环节点标识（EL tag，全局唯一）
      * @param depth 本循环所在层（1 基），用于超深校验
      */
-    public void pushPendingLoopTag(String tag, int depth) {
+    public void registerLoopTag(String tag, int depth) {
+        if (depth < 1) {
+            throw new ServiceException("循环层号非法：" + depth);
+        }
         if (depth > MAX_LOOP_DEPTH) {
             throw new ServiceException("循环嵌套超过 " + MAX_LOOP_DEPTH + " 层，数据总线最多支持 "
                 + MAX_LOOP_DEPTH + " 层嵌套");
@@ -621,23 +624,18 @@ public class DatabusContext {
         if (tag == null || tag.isBlank()) {
             throw new ServiceException("循环组件缺少节点标识（tag），无法登记循环产出");
         }
-        pendingLoopTags.get().addLast(tag.trim());
+        NavigableMap<Integer, String> tags = loopTagsByDepth.get();
+        tags.tailMap(depth, false).clear();
+        tags.put(depth, tag.trim());
     }
 
     /**
-     * 丢弃全部待消费循环标识（0 轮循环残留防护）。
-     */
-    public void clearPendingLoopTags() {
-        pendingLoopTags.get().clear();
-    }
-
-    /**
-     * 节点执行前按 LiteFlow 探测到的真实循环深度对账本线程循环标识栈，并把每层当前轮的
-     * 「序号」「元素」写进对应循环节点的产出区。
+     * 节点执行前按 LiteFlow 探测到的真实循环深度对账本线程循环槽位，并把每层当前轮的
+     * index / item 写进对应循环节点的产出区。
      * <p>
      * 每个节点执行前都调一次（成本极低），因此不依赖循环进出事件：
-     * 进层（体首个节点）消费待消费标识入栈；出层（循环后首个节点）截断栈；
-     * 同层逐轮刷新产出值。嵌套循环各层标识独立，互不干扰。
+     * 出层（循环后首个节点）清掉比当前深度更深的槽位，回到 0 层清空全部；
+     * 同层逐轮刷新产出值。嵌套循环各层槽位独立，互不干扰。
      *
      * @param depth           当前节点所处循环深度（0 = 不在任何循环体内）
      * @param indexAtDepth    层（1 基）→ 该层当前轮序号（0 基）
@@ -645,30 +643,25 @@ public class DatabusContext {
      */
     public void reconcileLoopOutputs(int depth, IntFunction<Integer> indexAtDepth,
                                      IntFunction<Object> objAtDepth) {
-        Deque<String> tags = loopTagStack.get();
-        while (tags.size() < depth) {
-            String pending = pendingLoopTags.get().pollFirst();
-            if (pending == null) {
-                break;
-            }
-            tags.addLast(pending);
-        }
-        while (tags.size() > depth) {
-            tags.pollLast();
-        }
-        if (depth == 0) {
-            // 出清所有循环层：待消费队列一并清掉，防线程池线程复用串到下次执行
-            pendingLoopTags.get().clear();
+        NavigableMap<Integer, String> tags = loopTagsByDepth.get();
+        if (depth <= 0) {
+            // 出清所有循环层，防线程池线程复用串到下次执行
+            tags.clear();
             return;
         }
-        int d = 1;
-        for (String tag : tags) {
+        // 出层截断：清掉比当前深度更深的槽位（循环结束或 0 轮循环残留）
+        tags.tailMap(depth, false).clear();
+        for (int d = 1; d <= depth; d++) {
+            String tag = tags.get(d);
+            if (tag == null) {
+                // 该层尚未登记到循环标识（残缺状态），不写产出
+                continue;
+            }
             Integer idx = indexAtDepth.apply(d);
             if (idx != null) {
-                output(tag, "序号", idx);
-                output(tag, "元素", objAtDepth.apply(d));
+                output(tag, "index", idx);
+                output(tag, "item", objAtDepth.apply(d));
             }
-            d++;
         }
     }
 
@@ -676,8 +669,7 @@ public class DatabusContext {
      * 清空本线程全部循环状态（链路执行结束后由 Executor 调用，防线程池复用）。
      */
     public void clearLoopState() {
-        loopTagStack.get().clear();
-        pendingLoopTags.get().clear();
+        loopTagsByDepth.get().clear();
     }
 
     /**

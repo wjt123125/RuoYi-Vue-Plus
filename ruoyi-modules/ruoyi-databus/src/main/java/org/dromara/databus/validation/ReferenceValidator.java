@@ -338,7 +338,7 @@ public class ReferenceValidator {
             case "FOR":
             case "WHILE":
             case "ITERATOR": {
-                // 循环节点的产出（序号/元素）只对循环体内可见，循环体外引用标红
+                // 循环节点的产出（index/item）只对循环体内可见，循环体外引用标红
                 Set<String> loopOutputs = new LinkedHashSet<>();
                 if (node.getCondition() != null) {
                     loopOutputs.addAll(walk(node.getCondition(), visible, ctx));

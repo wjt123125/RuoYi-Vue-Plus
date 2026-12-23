@@ -23,7 +23,7 @@ public class ForLoopConfig {
      *     <li>数字常量（如 {@code 3}，JSON number）；</li>
      *     <li>字符串纯数字（如 {@code "3"}）；</li>
      *     <li>表达式（如 {@code "{{ $.vars.total }}"}），resolve 求值取数字，
-     *     表达式中可用外层循环产出（嵌套场景，如 {@code "{{ $.nodes.groups.序号 }}"）。</li>
+     *     表达式中可用外层循环产出（嵌套场景，如 {@code "{{ $.nodes.groups.index }}"）。</li>
      * </ul>
      * 0 表示循环体零次执行；不允许负数。
      */

@@ -21,8 +21,8 @@ import java.util.Iterator;
  * ITERATOR 算子的条件位节点：EL 形态
  * {@code ITERATOR(iteratorLoop.tag("iteratorLoop1").data("{...}")).DO(...)}。
  * {@link #processIterator()} 返回数据源的迭代器，LiteFlow 逐轮把当前对象挂到
- * DO 内节点；每轮把当前轮序号与元素分别写本节点产出的「序号」「元素」字段，
- * 循环体内用 {@code $.nodes.<循环节点标识>.序号} / {@code .元素} 读取。
+ * DO 内节点；每轮把当前轮序号与元素分别写本节点产出的 {@code index} / {@code item} 字段，
+ * 循环体内用 {@code $.nodes.<循环节点标识>.index} / {@code .item} 读取。
  * <p>
  * 数据源支持 {@link Collection} / {@link Iterable} / Java 数组；
  * 为 null 按空集合处理（0 轮）；其他类型直接报配置错误。
@@ -33,11 +33,11 @@ import java.util.Iterator;
 @LiteflowComponent("iteratorLoop")
 @DatabusCmp(
     code = "iteratorLoop", name = "迭代循环组件", icon = "ph:shuffle", color = "#67c23a",
-    description = "ITERATOR 算子条件位：source 填数组/集合表达式（{{ $.nodes.<节点>.<字段> }}），逐轮迭代；体内用 {{ $.nodes.循环标识.序号 }} 与 {{ $.nodes.循环标识.元素 }} 取当前轮下标与元素",
+    description = "ITERATOR 算子条件位：source 填数组/集合表达式（{{ $.nodes.<节点>.<字段> }}），逐轮迭代；体内用 {{ $.nodes.循环标识.index }} 与 {{ $.nodes.循环标识.item }} 取当前轮下标与元素",
     nodeType = NodeTypeKind.ITERATOR, cfg = IteratorLoopConfig.class, sort = 50,
     outputs = {
-        @DatabusOut(name = "序号", type = "number", description = "当前轮序号（从 0 开始）"),
-        @DatabusOut(name = "元素", type = "object", description = "当前遍历到的元素")
+        @DatabusOut(name = "index", type = "number", description = "当前轮序号（从 0 开始）"),
+        @DatabusOut(name = "item", type = "object", description = "当前遍历到的元素")
     }
 )
 public class IteratorLoopComponent extends NodeIteratorComponent {

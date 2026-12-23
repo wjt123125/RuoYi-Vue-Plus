@@ -43,9 +43,9 @@ class ReferenceValidatorTest {
             new OutSchema("状态", "string", "订单状态"),
             new OutSchema("原始响应", "object", "接口原文")));
         map.put("forLoop", schema("forLoop",
-            new OutSchema("序号", "number", null),
-            new OutSchema("元素", "object", null)));
-        map.put("condition", schema("condition", new OutSchema("结果", "boolean", null)));
+            new OutSchema("index", "number", null),
+            new OutSchema("item", "object", null)));
+        map.put("condition", schema("condition", new OutSchema("result", "boolean", null)));
         return new ComponentSchemaRegistry() {
             @Override
             public CmpSchema get(String code) {
@@ -161,12 +161,12 @@ class ReferenceValidatorTest {
     @Test
     void loopOutputsOnlyVisibleInsideBody() {
         CmpProperty loopCond = leaf("forLoop", "循环1", Map.of("count", "3"));
-        CmpProperty body = leaf("orderQuery", "体内", Map.of("x", "{{ $.nodes.循环1.序号 }}"));
+        CmpProperty body = leaf("orderQuery", "体内", Map.of("x", "{{ $.nodes.循环1.index }}"));
         CmpProperty loop = forLoop(loopCond, body);
         ReferenceValidator.Result inside = validator.validate(loop, List.of(), false);
         assertFalse(inside.hasErrors(), inside.errors().toString());
 
-        CmpProperty afterLoop = leaf("orderQuery", "循环后", Map.of("x", "{{ $.nodes.循环1.序号 }}"));
+        CmpProperty afterLoop = leaf("orderQuery", "循环后", Map.of("x", "{{ $.nodes.循环1.index }}"));
         ReferenceValidator.Result outside = validator.validate(then(loop, afterLoop), List.of(), false);
         assertTrue(hasError(outside, "不可达节点「循环1」"), outside.errors().toString());
     }
@@ -259,15 +259,15 @@ class ReferenceValidatorTest {
     void scriptNodeSelfReportedOutputsShouldBeChecked() {
         String scriptData = JsonCodec.toJson(Map.of(
             "script", "return true;",
-            "outputs", List.of(Map.of("name", "结果", "type", "boolean"))));
+            "outputs", List.of(Map.of("name", "result", "type", "boolean"))));
         CmpProperty tree = then(
             leaf("script", "计算1", scriptData),
-            leaf("orderQuery", "下游", Map.of("x", "{{ $.nodes.计算1.结果 }}")),
+            leaf("orderQuery", "下游", Map.of("x", "{{ $.nodes.计算1.result }}")),
             leaf("orderQuery", "下游2", Map.of("x", "{{ $.nodes.计算1.瞎写 }}"))
         );
         ReferenceValidator.Result result = validator.validate(tree, List.of(), false);
         assertTrue(hasError(result, "未声明的产出字段「瞎写」"), result.errors().toString());
-        assertFalse(hasError(result, "「结果」"), result.errors().toString());
+        assertFalse(hasError(result, "「result」"), result.errors().toString());
     }
 
     @Test

@@ -93,13 +93,13 @@ class VariableBindingTest {
     @Test
     void computedVariableShouldBindToComputedComponentOutput() {
         DatabusContext ctx = DatabusContext.empty();
-        ctx.output("计算变量1", "结果", true);
+        ctx.output("计算变量1", "result", true);
         ChainVariable v = new ChainVariable();
         v.setName("是否大额");
         v.setType("boolean");
         v.setSource(ChainVariable.SOURCE_COMPUTED);
         v.setNodeId("计算变量1");
-        v.setField("结果");
+        v.setField("result");
         ctx.bindVariables(List.of(v));
 
         assertEquals(true, ctx.read("$.vars.是否大额"));

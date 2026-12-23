@@ -16,8 +16,8 @@ import org.dromara.databus.context.DatabusContext;
  * FOR 算子的条件位节点：EL 形态
  * {@code FOR(forLoop.tag("forLoop1").data("{...}")).DO(...)}，
  * {@link #processFor()} 返回循环次数，LiteFlow 从 0 开始逐轮执行 DO 表达式；
- * 每轮当前轮序号写本节点产出的「序号」字段，循环体内用
- * {@code $.nodes.<循环节点标识>.序号} 读取。
+ * 每轮当前轮序号写本节点产出的 {@code index} 字段，循环体内用
+ * {@code $.nodes.<循环节点标识>.index} 读取。
  *
  * @author databus
  */
@@ -25,11 +25,11 @@ import org.dromara.databus.context.DatabusContext;
 @LiteflowComponent("forLoop")
 @DatabusCmp(
     code = "forLoop", name = "计数循环组件", icon = "ph:number-circle-one", color = "#67c23a",
-    description = "FOR 算子条件位：count 填循环次数（整数或 {{ $.nodes.<节点>.<字段> }} 表达式），体内用 {{ $.nodes.循环标识.序号 }} 引用当前轮下标",
+    description = "FOR 算子条件位：count 填循环次数（整数或 {{ $.nodes.<节点>.<字段> }} 表达式），体内用 {{ $.nodes.循环标识.index }} 引用当前轮下标",
     nodeType = NodeTypeKind.FOR, cfg = ForLoopConfig.class, sort = 40,
     outputs = {
-        @DatabusOut(name = "序号", type = "number", description = "当前轮序号（从 0 开始）"),
-        @DatabusOut(name = "元素", type = "object", description = "当前遍历到的元素（计数循环无元素，取值为空）")
+        @DatabusOut(name = "index", type = "number", description = "当前轮序号（从 0 开始）"),
+        @DatabusOut(name = "item", type = "object", description = "当前遍历到的元素（计数循环无元素，取值为空）")
     }
 )
 public class ForLoopComponent extends NodeForComponent {

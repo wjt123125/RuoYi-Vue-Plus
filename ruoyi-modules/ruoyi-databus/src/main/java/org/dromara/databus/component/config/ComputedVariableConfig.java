@@ -11,8 +11,8 @@ import org.dromara.databus.component.schema.enums.WidgetKind;
  *   "expression": "{{ $.vars.订单金额 }} > 1000"
  * }
  * </pre>
- * 表达式由 QLExpress4 求值，结果写到本节点产出区的 {@code 结果} 字段；
- * 在变量清单里把某个变量绑定到 {@code 本节点.结果} 即可作为计算变量使用。
+ * 表达式由 QLExpress4 求值，结果写到本节点产出区的 {@code result} 字段；
+ * 在变量清单里把某个变量绑定到 {@code 本节点.result} 即可作为计算变量使用。
  *
  * @author databus
  */

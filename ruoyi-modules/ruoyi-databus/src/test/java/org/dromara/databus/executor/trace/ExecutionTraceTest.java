@@ -71,6 +71,23 @@ class ExecutionTraceTest {
     }
 
     @Test
+    @DisplayName("嵌套快照：按栈后进先出取回，子链标记嵌套期间不外溢")
+    void captureInputShouldBeStackedForNestedChain() {
+        ExecutionTrace trace = trace("FULL");
+        trace.captureInput("{\"parent\":true}");
+        trace.captureInput("{\"child\":true}");
+        assertEquals("{\"child\":true}", trace.consumeInput(), "子链节点先消费自己的快照");
+        assertEquals("{\"parent\":true}", trace.consumeInput(), "父链节点后取回自己的快照");
+        assertEquals(null, trace.consumeInput());
+
+        assertFalse(trace.isNested());
+        trace.enterNested();
+        assertTrue(trace.isNested());
+        trace.exitNested();
+        assertFalse(trace.isNested());
+    }
+
+    @Test
     @DisplayName("档位判定：仅 FULL 档采集并保存按节点 IO")
     void fullShouldCaptureNodes() {
         assertTrue(trace("FULL").isFull());

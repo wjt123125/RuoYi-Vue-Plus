@@ -25,7 +25,8 @@ where id in
   1762000000000100030, 1762000000000100031, 1762000000000100032, 1762000000000100033,
   1762000000000100034, 1762000000000100035, 1762000000000100036, 1762000000000100037,
   1762000000000100038,
-  1762000000000100901, 1762000000000100902, 1762000000000100903 )
+  1762000000000100901, 1762000000000100902, 1762000000000100903,
+  1762000000000100904, 1762000000000100905 )
    or chain_code in
 ( 'script-if-booleanScript', 'http-anonymous-chain', 'bpm-flow', 'bpm-bo-update', 'bpm-bo-delete',
   'bpm-rds-methods', 'bpm-idcard-to-userid', 'bpm-idcard-all-miss', 'local-flag', 'serial-all',
@@ -35,7 +36,7 @@ where id in
   'nested-complex', 'nested-catch-in-then', 'subChain_demo', 'catch-type-route', 'alert-test-send-mail',
   'alert-test-random-fail', 'review-sub-demo', 'review-main-demo', 'jdbc-query-rows', 'jdbc-query-modes',
   'jdbc-type-matrix', 'jdbc-execute-keys', 'jdbc-batch-write', 'jdbc-full-loop', 'round_limit_zz',
-  'file-input-demo' );
+  'file-input-demo', 'label-sub-demo', 'label-main-demo' );
 
 insert into databus_chain
   (id, chain_code, chain_name, version, status, el_expression, canvas_data, cmp_property, log_level, input_params, variables, create_time, remark, is_template, template_desc, template_sort, owner_type, create_dept, create_by)
@@ -285,3 +286,19 @@ insert into databus_chain
   (id, chain_code, chain_name, version, status, el_expression, canvas_data, cmp_property, log_level, input_params, variables, create_time, remark, owner_type, create_dept, create_by)
 values
   (1762000000000100903, 'file-input-demo', '文件入参演示', 1, 'DRAFT', null, null, '{"type":"THEN","children":[{"id":"fileInfo","type":"NodeComponent","properties":{"tag":"fileInfo1","data":"{\\"sourcePath\\":\\"{{ $.vars.file }}\\"}"}},{"id":"fileInfo","type":"NodeComponent","properties":{"tag":"fileInfo2","data":"{\\"sourcePath\\":\\"{{ $.vars.files }}\\"}"}}]}', 'BASIC', '[{"path":"$.vars.file","type":"file","required":true},{"path":"$.vars.files","type":"files","required":true}]', '[{"name":"file","type":"object","source":"INPUT","required":true},{"name":"files","type":"array","source":"INPUT","required":true}]', sysdate(), '文件入参自测：上传单个文件与多个文件，执行后在 $.nodes.result.file / $.nodes.result.files 查看文件名、大小、类型与是否拿到内容', 'USER', @db_seed_test_did, @db_seed_test_uid);
+
+-- ----------------------------
+-- 引用标签展示测试链组：主链 label-main-demo --CHAIN--> 子链 label-sub-demo
+-- 用来验证参数框非编辑态标签：变量说明、节点产出说明、子链出参说明、整对象引用与子路径引用；
+-- 把 map1 的 from 改成 {{ $.input.value }} 再失焦可验证「上一步」标签（保存时前端会拍平回节点路径）。
+-- 归属 test（同大多数种子链）。
+-- ----------------------------
+insert into databus_chain
+  (id, chain_code, chain_name, version, status, el_expression, canvas_data, cmp_property, log_level, input_params, variables, create_time, remark, owner_type, create_dept, create_by)
+values
+  (1762000000000100904, 'label-sub-demo', '标签测试·子链', 1, 'DRAFT', null, null, '{"type":"THEN","children":[{"id":"setValue","type":"NodeComponent","properties":{"tag":"subVal1","data":"{\\"value\\":\\"{{ $.vars.subOrderNo }}\\"}"}},{"id":"response","type":"NodeComponent","properties":{"tag":"subResp1","data":"{\\"result\\":true,\\"msg\\":\\"子链完成\\",\\"dataPath\\":\\"{{ $.nodes.subVal1.value }}\\"}"}}]}', 'BASIC', '[{"path":"$.vars.subOrderNo","type":"text","defaultValue":"SUB-20261224-001","required":false}]', '[{"name":"subOrderNo","type":"string","source":"INPUT","required":false,"defaultValue":"SUB-20261224-001","description":"子链出参：订单号","output":true}]', sysdate(), '引用标签展示测试：子链出参带说明，供主链 CHAIN 节点引用', 'USER', @db_seed_test_did, @db_seed_test_uid);
+
+insert into databus_chain
+  (id, chain_code, chain_name, version, status, el_expression, canvas_data, cmp_property, log_level, input_params, variables, create_time, remark, owner_type, create_dept, create_by)
+values
+  (1762000000000100905, 'label-main-demo', '标签测试·主链（含子链）', 1, 'DRAFT', null, null, '{"type":"THEN","children":[{"id":"setValue","type":"NodeComponent","properties":{"tag":"setVal1","data":"{\\"value\\":\\"{{ $.vars.bizOrderNo }}\\"}"}},{"id":"fieldMap","type":"NodeComponent","properties":{"tag":"map1","data":"{\\"mappings\\":[{\\"from\\":\\"{{ $.nodes.setVal1.value }}\\",\\"to\\":\\"orderNo\\"}]}"}},{"id":"label-sub-demo","type":"CHAIN","properties":{"tag":"subRun1","data":"{\\"inputs\\":[{\\"name\\":\\"subOrderNo\\",\\"value\\":\\"{{ $.nodes.map1.result.orderNo }}\\"}],\\"outputs\\":[{\\"name\\":\\"subOrderNo\\",\\"type\\":\\"string\\",\\"description\\":\\"子链出参：订单号\\"}]}"}},{"id":"fieldMap","type":"NodeComponent","properties":{"tag":"map2","data":"{\\"mappings\\":[{\\"from\\":\\"{{ $.nodes.map1.result.orderNo }}\\",\\"to\\":\\"orderNo\\"},{\\"from\\":\\"{{ $.nodes.subRun1.subOrderNo }}\\",\\"to\\":\\"subOrderNo\\"},{\\"from\\":\\"{{ $.vars.bizOrderNo }}\\",\\"to\\":\\"bizOrderNo\\"}]}"}},{"id":"response","type":"NodeComponent","properties":{"tag":"resp1","data":"{\\"result\\":true,\\"msg\\":\\"标签测试完成\\",\\"dataPath\\":\\"{{ $.nodes.map2.result }}\\"}"}}]}', 'BASIC', '[{"path":"$.vars.bizOrderNo","type":"text","defaultValue":"ORD-20261224-001","required":false}]', '[{"name":"bizOrderNo","type":"string","source":"INPUT","required":false,"defaultValue":"ORD-20261224-001","description":"业务订单号"}]', sysdate(), '引用标签展示测试：变量引用/节点产出说明/CHAIN 出参/整对象与子路径引用', 'USER', @db_seed_test_did, @db_seed_test_uid);

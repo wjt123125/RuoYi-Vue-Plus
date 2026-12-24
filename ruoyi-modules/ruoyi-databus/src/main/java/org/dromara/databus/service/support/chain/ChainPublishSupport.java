@@ -89,6 +89,8 @@ public class ChainPublishSupport {
         if (cmpProperty == null) {
             throw new ServiceException("链路未编排组件，不能发布");
         }
+        // 发布强校验 CHAIN 契约（子链存在/已发布、入参映射合法、必填入参已传），并刷新出参快照
+        graphSupport.syncChainRefContracts(cmpProperty, true);
         String elExpression = expressGenerator.generateEL(cmpProperty).getElStr();
         if (StringUtils.isBlank(elExpression)) {
             throw new ServiceException("链路未编排组件，不能发布");
@@ -115,8 +117,9 @@ public class ChainPublishSupport {
         update.setId(id);
         update.setStatus(ChainStatusEnum.ENABLED.getCode());
         update.setVersion(chain.getVersion() + 1);
-        // 回写实时生成的 EL，保持表内字段与组件树一致（add/update 也是这口径）
+        // 回写实时生成的 EL 与刷新过出参快照的组件树，保持表内字段与组件树一致
         update.setElExpression(elExpression);
+        update.setCmpProperty(cmpProperty);
         boolean flag = chainMapper.updateById(update) > 0;
         if (flag) {
             // 改版冻结（decisions §十四-8）：审核状态挂版本不挂链——改版发布即产生未审内容，

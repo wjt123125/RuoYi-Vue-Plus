@@ -6,11 +6,14 @@ import org.dromara.databus.el.bean.CmpProperty;
 import org.dromara.databus.el.bean.ELProperties;
 import org.dromara.databus.el.enums.ExpressParserEnum;
 import org.dromara.databus.el.parser.selector.ParserSelector;
+import org.dromara.databus.util.JsonCodec;
 import com.yomahub.liteflow.enums.ConditionTypeEnum;
 import com.yomahub.liteflow.flow.element.*;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -61,6 +64,11 @@ public abstract class AbstractExpressParser implements ExpressParser {
      * {@code getExpectedNodeId()}（期望降级到的目标节点 id）作为 id。
      */
     protected final Function<Node, CmpProperty> nodeMapper = node -> {
+        // CHAIN 子链引用在 EL 里是内置组件 chainRef，data 携带 {chainId,inputs,outputs}；
+        // 反向解析还原为画布格式：type=CHAIN、id=子链编码、data 去掉 chainId
+        if (CHAIN_REF_NODE_ID.equals(node.getId())) {
+            return buildChainRefProperty(node);
+        }
         if (FallbackNode.class.getSimpleName().equals(node.getClass().getSimpleName())) {
             FallbackNode fallbackNode = (FallbackNode) node;
             return CmpProperty.builder()
@@ -75,6 +83,42 @@ public abstract class AbstractExpressParser implements ExpressParser {
                 .properties(getProperties(null, node.getTag(), node.getCmpData()))
                 .build();
     };
+
+    /** 子链引用在 EL 中统一使用的内置组件编码（运行时由 ChainRefComponent 承接） */
+    public static final String CHAIN_REF_NODE_ID = "chainRef";
+
+    /**
+     * EL→JSON：把 chainRef 节点还原为 CHAIN 叶子。
+     * data 是 {@code {"chainId":"子链编码","inputs":[...],"outputs":[...]}}：
+     * chainId 还原为节点 id，其余字段回写 properties.data（画布只存 inputs/outputs）。
+     */
+    protected CmpProperty buildChainRefProperty(Node node) {
+        String rawData = node.getCmpData();
+        Object parsed = JsonCodec.parse(rawData);
+        String chainId = "";
+        String canvasData = null;
+        if (parsed instanceof Map<?, ?> cfg) {
+            Object cid = cfg.get("chainId");
+            if (cid != null) {
+                chainId = String.valueOf(cid);
+            }
+            Map<String, Object> rest = new LinkedHashMap<>();
+            cfg.forEach((k, v) -> {
+                if (!"chainId".equals(k)) {
+                    rest.put(String.valueOf(k), v);
+                }
+            });
+            if (!rest.isEmpty()) {
+                canvasData = JsonCodec.toJson(rest);
+            }
+        }
+        ELProperties properties = getProperties(null, node.getTag(), canvasData);
+        return CmpProperty.builder()
+                .id(chainId)
+                .type(ExpressParserEnum.CHAIN.getType().toUpperCase())
+                .properties(properties)
+                .build();
+    }
 
     /**
      * FallbackNode → CmpProperty 的专用映射函数（逻辑同 nodeMapper 的特例分支）。
@@ -103,15 +147,8 @@ public abstract class AbstractExpressParser implements ExpressParser {
     }
 
     /**
-     * EL→JSON：把"被引用的子编排链"转成 type=CHAIN 的引用叶子。
-     * <p>
-     * 场景：EL 里出现 {@code SWITCH(a).to(b, subChain);}，其中 subChain 是另一条链。
-     * 画布上「子流程」节点是一张不展开的卡片（子链内部编排是独立的另一条链数据，
-     * 由用户单独打开子链画布编辑），所以这里只产出引用叶子：
-     * <pre>{"id":"subChain","type":"CHAIN"}</pre>
-     * 不展开子链的 conditionList：JSON→EL 重建时该叶子按 id 即可还原引用
-     * （LiteFlow 运行时按 id 在 chainMap 解析子链），展开只会让画布 JSON
-     * 混入子链的整棵编排树，造成同一份编排两处存储。
+     * EL→JSON 历史兼容：把老的 {@code subChain.tag("x")} Chain 引用转成 type=CHAIN 叶子。
+     * 新的 JSON→EL 方向已统一输出 chainRef 节点，此分支只用于解析存量 EL，不再生成。
      */
     @Override
     public CmpProperty buildChildrenChain(Chain chain){
@@ -320,9 +357,49 @@ public abstract class AbstractExpressParser implements ExpressParser {
      * 如 {@code IF(condition.tag("condition1").data("{...}"), a, b)}）。
      */
     protected String appendNodeIdTagData(CmpProperty jsonEl, String prefix) {
+        if (isChainRefNode(jsonEl)) {
+            return appendChainRefIdTagData(jsonEl, prefix);
+        }
         String result = StringUtils.appendIfMissing(prefix, jsonEl.getId());
         result = StringUtils.appendIfMissing(result, getELNodeTag(jsonEl));
         result = StringUtils.appendIfMissing(result, getELNodeData(jsonEl));
+        return result;
+    }
+
+    /**
+     * 是否画布 CHAIN 引用节点（type=CHAIN 且 id 为子链编码）。
+     */
+    protected boolean isChainRefNode(CmpProperty jsonEl) {
+        return jsonEl != null && ExpressParserEnum.CHAIN.getType().equalsIgnoreCase(jsonEl.getType());
+    }
+
+    /**
+     * JSON→EL：CHAIN 引用节点渲染为 {@code chainRef.tag("x").data("{...}")}。
+     * <p>
+     * data 在画布原 data（inputs/outputs）基础上补入 {@code chainId}（取节点 id）：
+     * 运行时 chainRef 组件靠它找子链，EL 里不再靠节点 id 隐式引用子链；
+     * 若不读画布 data（缺省）则 data 只有 chainId。
+     */
+    protected String appendChainRefIdTagData(CmpProperty jsonEl, String prefix) {
+        String result = StringUtils.appendIfMissing(prefix, CHAIN_REF_NODE_ID);
+        result = StringUtils.appendIfMissing(result, getELNodeTag(jsonEl));
+
+        Map<String, Object> cfg = new LinkedHashMap<>();
+        cfg.put("chainId", jsonEl.getId());
+        ELProperties properties = jsonEl.getProperties();
+        if (properties != null && properties.getData() != null) {
+            Object parsed = JsonCodec.parse(properties.getData());
+            if (parsed instanceof Map<?, ?> map) {
+                map.forEach((k, v) -> {
+                    String key = String.valueOf(k);
+                    if (!"chainId".equals(key)) {
+                        cfg.put(key, v);
+                    }
+                });
+            }
+        }
+        String data = JsonCodec.toJson(cfg);
+        result = StringUtils.appendIfMissing(result, StrUtil.format(elNodeData, escapeJava(data)));
         return result;
     }
 

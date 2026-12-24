@@ -69,6 +69,10 @@ public class FlowExecutionTraceLifeCycle implements PostProcessFlowExecuteLifeCy
             if (trace == null) {
                 return;
             }
+            // 子链嵌套执行不单独落库：步骤与追踪行由父链统一写一条执行记录
+            if (trace.isNested()) {
+                return;
+            }
 
             // 先排空节点行（按节点存，循环只留最后一轮，界面展示顺序按开始时间）
             List<NodeTraceItem> nodeRows = trace.drainNodes();

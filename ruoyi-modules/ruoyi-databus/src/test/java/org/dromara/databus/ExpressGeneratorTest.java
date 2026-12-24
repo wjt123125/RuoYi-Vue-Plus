@@ -208,8 +208,7 @@ class ExpressGeneratorTest {
     // ==================== CHAIN 子流程引用（ChainConditionParser） ====================
 
     /**
-     * 构造 THEN(hello, subChain) 对应的画布 JSON——CHAIN 引用叶子直发 type=CHAIN
-     * （新格式，id=子链 chainCode，不再伪装成 NodeComponent）。
+     * 构造 THEN(hello, subChain) 对应的画布 JSON——CHAIN 引用叶子 type=CHAIN、id=子链 chainCode。
      */
     private CmpProperty buildThenWithChainLeaf() {
         CmpProperty hello = CmpProperty.builder()
@@ -227,22 +226,19 @@ class ExpressGeneratorTest {
     }
 
     /**
-     * JSON→EL：THEN 内的 CHAIN 叶子按 id 还原引用。
-     * generateNodeComponent 对 id 非空的子项统一拼 id（不查 type），
-     * 产出 THEN(hello,subChain);，LiteFlow 运行时按 id 在 chainMap 解析子链。
+     * JSON→EL：THEN 内的 CHAIN 叶子渲染为内置组件 chainRef，data 携带 chainId。
      */
     @Test
     void generateEL_thenWithChainLeaf_shouldProduceExpectedExpression() {
         ELInfo elInfo = expressGenerator.generateEL(buildThenWithChainLeaf());
 
         assertNotNull(elInfo);
-        assertEquals("THEN(hello,subChain);", elInfo.getElStr());
+        assertEquals("THEN(hello,chainRef.data(\"{\\\"chainId\\\":\\\"subChain\\\"}\"));",
+                elInfo.getElStr());
     }
 
     /**
-     * JSON→EL：根节点是 CHAIN（整条链只有一个子流程引用节点）。
-     * 历史行为：ParserSelector.getParser("chain") 找不到解析器直接抛 RuntimeException；
-     * ChainConditionParser 通过覆盖 parserKey() 以 "chain" 注册后兜住该场景。
+     * JSON→EL：根节点是 CHAIN 由 ChainConditionParser 兜底，同样渲染为 chainRef。
      */
     @Test
     void generateEL_rootChain_shouldProduceExpectedExpression() {
@@ -250,31 +246,75 @@ class ExpressGeneratorTest {
                 .id("subChain")
                 .type("CHAIN")
                 .build();
-        assertEquals("subChain;", expressGenerator.generateEL(rootChain).getElStr());
+        assertEquals("chainRef.data(\"{\\\"chainId\\\":\\\"subChain\\\"}\");",
+                expressGenerator.generateEL(rootChain).getElStr());
 
-        // 带 tag 的引用叶子：id.tag("x") 与普通节点的拼接方式一致
         CmpProperty taggedChain = CmpProperty.builder()
                 .id("subChain")
                 .type("CHAIN")
                 .properties(ELProperties.builder().tag("chainTag1").build())
                 .build();
-        assertEquals("subChain.tag(\"chainTag1\");",
+        assertEquals("chainRef.tag(\"chainTag1\").data(\"{\\\"chainId\\\":\\\"subChain\\\"}\");",
                 expressGenerator.generateEL(taggedChain).getElStr());
     }
 
     /**
-     * EL→JSON→EL 往返全等（裸 chain，不带 tag）：THEN(hello,subChain);。
+     * JSON→EL：CHAIN 的 inputs/outputs 配置并入 chainRef 的 data，chainId 取节点 id。
+     */
+    @Test
+    void generateEL_chainWithContract_shouldEmbedChainIdInputsOutputs() {
+        CmpProperty chain = CmpProperty.builder()
+                .id("subChain")
+                .type("CHAIN")
+                .properties(ELProperties.builder()
+                        .tag("c1")
+                        .data("{\"inputs\":[{\"name\":\"x\",\"value\":\"{{ $.nodes.a.b }}\"}],"
+                                + "\"outputs\":[{\"name\":\"y\",\"type\":\"string\",\"description\":\"d\"}]}")
+                        .build())
+                .build();
+        String el = expressGenerator.generateEL(chain).getElStr();
+        assertEquals("chainRef.tag(\"c1\").data(\"{\\\"chainId\\\":\\\"subChain\\\","
+                + "\\\"inputs\\\":[{\\\"name\\\":\\\"x\\\",\\\"value\\\":\\\"{{ $.nodes.a.b }}\\\"}],"
+                + "\\\"outputs\\\":[{\\\"name\\\":\\\"y\\\",\\\"type\\\":\\\"string\\\",\\\"description\\\":\\\"d\\\"}]}\");",
+                el);
+    }
+
+    /**
+     * EL→JSON：chainRef 节点还原为 CHAIN 叶子（id=chainId，data 去掉 chainId），再往返一致。
+     */
+    @Test
+    void roundTrip_chainRef_elToJsonToEl_shouldBeConsistent() {
+        String el = "THEN(hello,chainRef.tag(\"c1\").data(\"{\\\"chainId\\\":\\\"subChain\\\","
+                + "\\\"inputs\\\":[{\\\"name\\\":\\\"x\\\",\\\"value\\\":\\\"1\\\"}],"
+                + "\\\"outputs\\\":[{\\\"name\\\":\\\"y\\\",\\\"type\\\":\\\"string\\\"}]}\"));";
+        ELInfo input = new ELInfo();
+        input.setChainId("chainRefRoundTripMain");
+        input.setElStr(el);
+        CmpProperty jsonEl = expressGenerator.generateJsonEL(input);
+
+        assertNotNull(jsonEl);
+        assertEquals("THEN", jsonEl.getType());
+        CmpProperty chainLeaf = jsonEl.getChildren().get(1);
+        assertEquals("CHAIN", chainLeaf.getType());
+        assertEquals("subChain", chainLeaf.getId());
+        assertNotNull(chainLeaf.getProperties());
+        assertEquals("c1", chainLeaf.getProperties().getTag());
+        assertFalse(chainLeaf.getProperties().getData().contains("chainId"));
+        assertTrue(chainLeaf.getProperties().getData().contains("\"inputs\""));
+
+        ELInfo output = expressGenerator.generateEL(jsonEl);
+        assertEquals(el, output.getElStr());
+    }
+
+    /**
+     * 老 EL {@code THEN(hello,subChain);} → JSON → EL：解析兼容 buildChildrenChain，
+     * 重建统一输出 chainRef 形态。
      * <p>
      * 子链 subChain 用 LiteFlowChainELBuilder 动态注册（hello/delay 为 smoke
      * 测试应用已注册的组件）。generateJsonEL 执行 EL 时上下文预置 FlowBus 全部
      * chain，THEN(…, subChain) 求值结果的 executableList 里是 Chain 引用对象，
-     * buildChildrenChain 转成 type=CHAIN 的引用叶子——重点断言<b>不展开子链内部
-     * 编排</b>（condition/children 均为 null，子链编排是独立的另一条链数据）。
-     * <p>
-     * 注意不能用带 tag 的 chain 做全等断言：EL 里 {@code subChain.tag("x")} 的
-     * 求值结果是 ThenCondition 包裹（tag 设在 THEN 上、Chain 在其 executableList 里，
-     * LiteFlow 的 Chain 对象全局唯一无法复制），往返后形态变为
-     * {@code THEN(subChain).tag("x")}——语义等价但字符串不同。
+     * buildChildrenChain 转成 type=CHAIN 的引用叶子——断言<b>不展开子链内部
+     * 编排</b>（condition/children 均为 null）。
      */
     @Test
     void roundTrip_thenWithChainLeaf_shouldBeConsistent() {
@@ -302,9 +342,10 @@ class ExpressGeneratorTest {
         assertNull(chainLeaf.getCondition());
         assertNull(chainLeaf.getChildren());
 
-        // JSON -> EL
+        // JSON -> EL：兼容解析老 EL 的引用叶子，但重建统一输出新形态 chainRef
         ELInfo output = expressGenerator.generateEL(jsonEl);
         assertNotNull(output);
-        assertEquals("THEN(hello,subChain);", output.getElStr());
+        assertEquals("THEN(hello,chainRef.data(\"{\\\"chainId\\\":\\\"subChain\\\"}\"));",
+                output.getElStr());
     }
 }

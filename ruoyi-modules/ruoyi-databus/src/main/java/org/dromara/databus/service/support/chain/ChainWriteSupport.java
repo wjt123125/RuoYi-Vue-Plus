@@ -76,6 +76,8 @@ public class ChainWriteSupport {
         validateLogLevel(bo.getLogLevel());
         InputParamValidator.validateDefs(bo.getInputParams());
         InputParamValidator.validateVariableDefs(bo.getVariables());
+        // CHAIN 契约：刷新子链出参快照并校验显式入参映射（草稿不因查不到子链阻断）
+        graphSupport.syncChainRefContracts(bo.getCmpProperty(), false);
         // 保存期引用静态校验：根区/可达性/字段存在/变量存在硬查，类型不匹配只警告
         ReferenceValidator.validateForSave(bo.getCmpProperty(), bo.getVariables());
         DatabusChain add = MapstructUtils.convert(bo, DatabusChain.class);
@@ -121,6 +123,8 @@ public class ChainWriteSupport {
         validateLogLevel(bo.getLogLevel());
         InputParamValidator.validateDefs(bo.getInputParams());
         InputParamValidator.validateVariableDefs(bo.getVariables());
+        // CHAIN 契约：刷新子链出参快照并校验显式入参映射（草稿不因查不到子链阻断）
+        graphSupport.syncChainRefContracts(bo.getCmpProperty(), false);
         // 保存期引用静态校验：根区/可达性/字段存在/变量存在硬查，类型不匹配只警告
         ReferenceValidator.validateForSave(bo.getCmpProperty(), bo.getVariables());
         DatabusChain update = MapstructUtils.convert(bo, DatabusChain.class);

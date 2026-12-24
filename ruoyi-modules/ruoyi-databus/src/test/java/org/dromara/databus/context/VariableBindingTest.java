@@ -44,6 +44,28 @@ class VariableBindingTest {
     }
 
     @Test
+    void seedInputVariablesShouldWriteVarsAndReadByName() {
+        DatabusContext child = DatabusContext.empty();
+        child.seedInputVariables(Map.of("订单号", "A1001", "金额", 3800));
+        assertTrue(child.hasVariable("订单号"));
+        assertEquals("A1001", child.readVariable("订单号"));
+        assertEquals(3800, child.readVariable("金额"));
+        assertTrue(!child.hasVariable("不存在"));
+        assertNull(child.readVariable("不存在"));
+    }
+
+    @Test
+    void outputVariableShouldBeReadableAfterBind() {
+        DatabusContext child = DatabusContext.empty();
+        child.output("计算", "result", 42);
+        ChainVariable out = bind("结果", "计算", "result");
+        out.setOutput(true);
+        child.bindVariables(List.of(out));
+        assertTrue(child.hasVariable("结果"));
+        assertEquals(42, child.readVariable("结果"));
+    }
+
+    @Test
     void boundVariableShouldResolveToNodeOutput() {
         DatabusContext ctx = DatabusContext.empty();
         ctx.write("$.vars.订单号", "A1001");

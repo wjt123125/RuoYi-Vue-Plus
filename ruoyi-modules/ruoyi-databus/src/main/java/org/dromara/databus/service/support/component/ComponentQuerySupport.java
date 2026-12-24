@@ -90,7 +90,9 @@ public class ComponentQuerySupport {
         // ①同码启用且 script_body 非空＝库存脚本件，全量取 DB（含同码覆盖内置 jar 件）；
         // ②同码启用无 body＝治理覆盖行，治理取 DB、契约取内置注解（OVERLAY）；
         // ③无 DB 行＝纯内置件（SYSTEM）。「编码冲突丢弃 DB」策略废除。
+        // chainRef 是 CHAIN 节点的 EL 载体，不是用户可拖的物料，物料合流不投放
         Map<String, CmpSchema> builtin = componentSchemaRegistry.all().stream()
+            .filter(schema -> !"chainRef".equals(schema.code()))
             .collect(Collectors.toMap(CmpSchema::code, schema -> schema,
                 (a, b) -> a, LinkedHashMap::new));
 

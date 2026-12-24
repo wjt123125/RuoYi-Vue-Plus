@@ -4,12 +4,15 @@ import lombok.Getter;
 import org.dromara.common.mybatis.utils.IdGeneratorUtil;
 import org.dromara.databus.enums.LogLevelEnum;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 执行追踪牌：一次正式执行一块，由 {@code DatabusExecutor} 在开跑前挂上
@@ -76,11 +79,19 @@ public class ExecutionTrace {
     private final Map<String, NodeTraceItem> nodeRows = new ConcurrentHashMap<>();
 
     /**
-     * 节点执行前整树快照：ThreadLocal 线程隔离（WHEN 并行线程各自一份），
-     * before 钩子拍、after 钩子消费即删。ThreadLocal 挂在追踪牌实例上，
-     * 一次执行一块牌，执行结束随牌一起回收。
+     * 节点执行前整树快照：按线程维护栈（WHEN 并行线程各自一栈），
+     * before 钩子压栈、after 钩子弹栈。用栈而非单值是因为子链嵌套：
+     * 父链节点 before 压入后，子链节点在本线程里继续压/弹，父链 after 必须取回自己那层。
+     * 栈空即 remove，防线程池复用串台。
      */
-    private final ThreadLocal<String> inputSnapshot = new ThreadLocal<>();
+    private final ThreadLocal<Deque<String>> inputSnapshot =
+        ThreadLocal.withInitial(ArrayDeque::new);
+
+    /**
+     * 子链嵌套执行计数：chainRef 组件进入子链 execute2Resp 前后 +1/-1；
+     * 流程级落库钩子见 {@link #isNested()} 时跳过（子链不单独写执行记录，步骤并入父链）。
+     */
+    private final AtomicInteger nestedDepth = new AtomicInteger();
 
     ExecutionTrace(Long recordId, Long chainId, String chainCode, String logLevel,
                    String requestData, Date startTime, String triggerSource) {
@@ -113,16 +124,40 @@ public class ExecutionTrace {
      * before 钩子拍摄节点执行前数据树整树快照（仅 FULL 档由采集器调用）。
      */
     public void captureInput(String json) {
-        inputSnapshot.set(json);
+        inputSnapshot.get().push(json);
     }
 
     /**
-     * after 钩子取走本线程的节点前快照并清空，未拍到返回 null。
+     * after 钩子取走本线程栈顶的节点前快照并出栈，未拍到返回 null。
      */
     public String consumeInput() {
-        String value = inputSnapshot.get();
-        inputSnapshot.remove();
+        Deque<String> stack = inputSnapshot.get();
+        String value = stack.poll();
+        if (stack.isEmpty()) {
+            inputSnapshot.remove();
+        }
         return value;
+    }
+
+    /**
+     * 标记进入一层子链执行；与 {@link #exitNested()} 成对调用（try/finally）。
+     */
+    public void enterNested() {
+        nestedDepth.incrementAndGet();
+    }
+
+    /**
+     * 标记退出一层子链执行。
+     */
+    public void exitNested() {
+        nestedDepth.decrementAndGet();
+    }
+
+    /**
+     * 当前是否处于子链嵌套执行中（流程级落库钩子据此跳过子链，避免重复写总账）。
+     */
+    public boolean isNested() {
+        return nestedDepth.get() > 0;
     }
 
     /**

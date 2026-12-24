@@ -335,6 +335,67 @@ public class DatabusContext {
     }
 
     /**
+     * 写入子链入参到 {@code $.vars.<变量名>}（chainRef 组件调用）。
+     * <p>
+     * 与 {@link #fromObject(Object)} 不同：只写显式传入的键，不清空已有变量区，
+     * 也不做任何来源绑定（入参就是原值）。
+     *
+     * @param values 变量名 → 入参值；空直接返回
+     */
+    public void seedInputVariables(Map<String, Object> values) {
+        if (values == null || values.isEmpty()) {
+            return;
+        }
+        withWriteLock(() -> {
+            Map<String, Object> vars = ensureChildMap(ROOT_VARS);
+            values.forEach((name, value) -> {
+                if (name != null && !name.isBlank()) {
+                    vars.put(name.trim(), value);
+                }
+            });
+        });
+    }
+
+    /**
+     * 按变量名直接读 {@code $.vars.<变量名>}（走变量绑定解析；取不到返回 null）。
+     */
+    public Object readVariable(String name) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        return readOptional("$['vars']" + quoteKey(name.trim()));
+    }
+
+    /**
+     * 变量名是否能在 {@code $.vars}（含绑定来源解析）取到路径；与值是否为 null 区分。
+     */
+    public boolean hasVariable(String name) {
+        if (name == null || name.isBlank()) {
+            return false;
+        }
+        return withReadLock(() -> {
+            String path = "$['vars']" + quoteKey(name.trim());
+            String effective = resolveBoundPath(path, false);
+            return effective != null && PathResolver.pathExists(document, effective);
+        });
+    }
+
+    /**
+     * 复制父上下文的连接表（chainRef 进入子链时调用：连接是执行环境，不是业务数据）。
+     * 子链修改连接表只影响自己，不回写父上下文。
+     */
+    public void copyConnectionsFrom(DatabusContext source) {
+        if (source == null || source == this) {
+            return;
+        }
+        Map<String, Connection> snapshot = source.withReadLock(() -> new LinkedHashMap<>(source.connections));
+        if (snapshot.isEmpty()) {
+            return;
+        }
+        withWriteLock(() -> connections.putAll(snapshot));
+    }
+
+    /**
      * 取根区下的 Map 子节点，不存在则建（调用方必须已持有写锁）。
      */
     @SuppressWarnings("unchecked")

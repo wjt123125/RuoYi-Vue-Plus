@@ -74,4 +74,11 @@ public class ChainVariable implements Serializable {
      */
     private String description;
 
+    /**
+     * 是否作为子链出参（仅对被 CHAIN 节点引用的子链有意义）：
+     * true 时子链执行完把该变量值回传给父链 {@code $.nodes.<CHAIN 节点标识>.<变量名>}；
+     * 未标或 false 的变量与节点产出、{@code $.nodes} 均不出链。
+     */
+    private Boolean output;
+
 }

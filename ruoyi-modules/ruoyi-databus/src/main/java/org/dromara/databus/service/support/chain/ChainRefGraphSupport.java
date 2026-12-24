@@ -6,15 +6,20 @@ import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.databus.domain.DatabusChain;
+import org.dromara.databus.el.bean.ChainVariable;
 import org.dromara.databus.el.bean.CmpProperty;
+import org.dromara.databus.el.bean.ELProperties;
 import org.dromara.databus.enums.ChainStatusEnum;
 import org.dromara.databus.mapper.DatabusChainMapper;
+import org.dromara.databus.util.JsonCodec;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.dromara.databus.constant.ChainConstants.CHAIN_REF_TYPE;
@@ -55,8 +60,7 @@ public class ChainRefGraphSupport {
             return;
         }
         if (CHAIN_REF_TYPE.equalsIgnoreCase(node.getType())) {
-            // CHAIN 节点的 chainCode 存在顶层 id（buildChildrenChain 的 .id(chainCode)），
-            // 历史数据兜底读 properties.id
+            // CHAIN 节点的 chainCode 存在顶层 id，历史数据兜底读 properties.id
             String code = StringUtils.isNotBlank(node.getId()) ? node.getId()
                 : (node.getProperties() != null ? node.getProperties().getId() : null);
             if (StringUtils.isNotBlank(code) && !refs.contains(code)) {
@@ -69,6 +73,185 @@ public class ChainRefGraphSupport {
                 collectRefs(child, refs);
             }
         }
+    }
+
+    /**
+     * 刷新全部 CHAIN 节点的契约快照并校验子链入参契约。
+     * <p>
+     * 每个 CHAIN 节点（type=CHAIN）的 properties.data 结构为
+     * {@code {"inputs":[{"name","value"}],"outputs":[{"name","type","description"}]}}：
+     * <ul>
+     *     <li>outputs 是子链当前变量清单中 {@code output=true} 条目的快照，保存/发布时自动刷新，
+     *     父链不可手改（下游据此选字段，ReferenceValidator 据此校验字段存在）；</li>
+     *     <li>inputs 是父链显式映射，必须对应子链声明的 INPUT 变量；</li>
+     *     <li>子链必填 INPUT 必须已映射且值非空（按变量清单 required 口径）。</li>
+     * </ul>
+     * 草稿保存（strict=false）：子链不存在/未发布不阻断（编排自由），但子链存在时契约校验照常做；
+     * 发布（strict=true）：子链必须存在、非模板、已发布，且空引用直接拒绝。
+     *
+     * @param root   链路组件树
+     * @param strict 是否发布强校验
+     */
+    public void syncChainRefContracts(CmpProperty root, boolean strict) {
+        syncChainRefNodes(root, strict);
+    }
+
+    private void syncChainRefNodes(CmpProperty node, boolean strict) {
+        if (node == null) {
+            return;
+        }
+        if (CHAIN_REF_TYPE.equalsIgnoreCase(node.getType())) {
+            syncOneChainRef(node, strict);
+        }
+        syncChainRefNodes(node.getCondition(), strict);
+        if (node.getChildren() != null) {
+            for (CmpProperty child : node.getChildren()) {
+                syncChainRefNodes(child, strict);
+            }
+        }
+    }
+
+    private void syncOneChainRef(CmpProperty node, boolean strict) {
+        String chainCode = StringUtils.isNotBlank(node.getId()) ? node.getId().trim()
+            : (node.getProperties() != null && StringUtils.isNotBlank(node.getProperties().getId())
+                ? node.getProperties().getId().trim() : null);
+        String nodeTag = node.getProperties() != null && StringUtils.isNotBlank(node.getProperties().getTag())
+            ? node.getProperties().getTag().trim() : "未命名子流程节点";
+        if (StringUtils.isBlank(chainCode)) {
+            if (strict) {
+                throw new ServiceException("子流程节点「" + nodeTag + "」未选择引用的子链，无法发布");
+            }
+            return;
+        }
+        Map<String, Object> data = parseCanvasData(node);
+        List<Map<String, Object>> inputs = readInputList(data);
+
+        DatabusChain sub = chainMapper.selectOne(Wrappers.<DatabusChain>lambdaQuery()
+            .eq(DatabusChain::getChainCode, chainCode));
+        if (sub == null) {
+            if (strict) {
+                throw new ServiceException("引用的子流程'" + chainCode + "'已不存在，请检查引用或移除该节点");
+            }
+            // 草稿保存查不到子链不阻断：保留已有 inputs/outputs 快照
+            return;
+        }
+
+        if (strict) {
+            if (TEMPLATE_FLAG_YES.equals(sub.getIsTemplate())) {
+                throw new ServiceException("子流程'" + chainCode + "'是精选模板，运行时不可被引用，请复制副本后引用副本");
+            }
+            if (!ChainStatusEnum.ENABLED.getCode().equals(sub.getStatus())) {
+                throw new ServiceException("子流程'" + chainCode + "'尚未发布，请先发布它再发布本链路");
+            }
+        }
+
+        List<ChainVariable> variables = sub.getVariables() == null ? List.of() : sub.getVariables();
+        validateInputsAgainstContract(chainCode, nodeTag, inputs, variables);
+        data.put("inputs", inputs);
+        data.put("outputs", buildOutputSnapshot(variables));
+
+        ELProperties properties = node.getProperties() == null ? new ELProperties() : node.getProperties();
+        properties.setData(JsonCodec.toJson(data));
+        node.setProperties(properties);
+    }
+
+    private Map<String, Object> parseCanvasData(CmpProperty node) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        ELProperties properties = node.getProperties();
+        if (properties != null && StringUtils.isNotBlank(properties.getData())) {
+            Object parsed = JsonCodec.parse(properties.getData());
+            if (parsed instanceof Map<?, ?> map) {
+                map.forEach((k, v) -> data.put(String.valueOf(k), v));
+            } else {
+                throw new ServiceException("子流程节点 data 不是合法 JSON 对象："
+                    + properties.getData());
+            }
+        }
+        return data;
+    }
+
+    private List<Map<String, Object>> readInputList(Map<String, Object> data) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        Object raw = data.get("inputs");
+        if (!(raw instanceof List<?> list)) {
+            return result;
+        }
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> map) {
+                Map<String, Object> copy = new LinkedHashMap<>();
+                map.forEach((k, v) -> copy.put(String.valueOf(k), v));
+                result.add(copy);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 校验 inputs 映射：每个名字必须是子链声明的 INPUT 变量；子链必填 INPUT 必须已映射且非空。
+     */
+    private void validateInputsAgainstContract(String chainCode, String nodeTag,
+                                               List<Map<String, Object>> inputs,
+                                               List<ChainVariable> variables) {
+        Map<String, ChainVariable> inputDefs = new LinkedHashMap<>();
+        for (ChainVariable variable : variables) {
+            if (variable != null && ChainVariable.SOURCE_INPUT.equals(variable.getSource())
+                && StringUtils.isNotBlank(variable.getName())) {
+                inputDefs.put(variable.getName().trim(), variable);
+            }
+        }
+        Map<String, Object> provided = new LinkedHashMap<>();
+        for (Map<String, Object> input : inputs) {
+            Object nameRaw = input.get("name");
+            String name = nameRaw == null ? "" : String.valueOf(nameRaw).trim();
+            if (name.isEmpty()) {
+                throw new ServiceException("子流程节点「" + nodeTag + "」存在未填入参名的映射行");
+            }
+            if (!inputDefs.containsKey(name)) {
+                throw new ServiceException("子流程节点「" + nodeTag + "」配置的入参'" + name
+                    + "'不是子链'" + chainCode + "'声明的 INPUT 变量");
+            }
+            provided.put(name, input.get("value"));
+        }
+        for (Map.Entry<String, ChainVariable> entry : inputDefs.entrySet()) {
+            ChainVariable def = entry.getValue();
+            if (!Boolean.TRUE.equals(def.getRequired())) {
+                continue;
+            }
+            String name = entry.getKey();
+            if (!provided.containsKey(name) || isEmptyValue(provided.get(name))) {
+                throw new ServiceException("子流程节点「" + nodeTag + "」未传入子链'" + chainCode
+                    + "'的必填入参'" + name + "'");
+            }
+        }
+    }
+
+    private static boolean isEmptyValue(Object value) {
+        if (value == null) {
+            return true;
+        }
+        if (value instanceof CharSequence cs) {
+            return cs.toString().trim().isEmpty();
+        }
+        if (value instanceof Collection<?> collection) {
+            return collection.isEmpty();
+        }
+        return false;
+    }
+
+    private List<Map<String, Object>> buildOutputSnapshot(List<ChainVariable> variables) {
+        List<Map<String, Object>> outputs = new ArrayList<>();
+        for (ChainVariable variable : variables) {
+            if (variable == null || !Boolean.TRUE.equals(variable.getOutput())
+                || StringUtils.isBlank(variable.getName())) {
+                continue;
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("name", variable.getName().trim());
+            out.put("type", variable.getType());
+            out.put("description", variable.getDescription());
+            outputs.add(out);
+        }
+        return outputs;
     }
 
     /**

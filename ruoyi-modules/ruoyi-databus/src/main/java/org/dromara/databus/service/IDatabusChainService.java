@@ -33,6 +33,14 @@ public interface IDatabusChainService {
     DatabusChainVo queryById(Long id);
 
     /**
+     * 按链路编码精确解析链路 id（编码全局唯一）
+     *
+     * @param chainCode 链路编码
+     * @return 链路 id，编码不存在或已删除时返回 null
+     */
+    Long findIdByCode(String chainCode);
+
+    /**
      * 分页查询链路列表
      *
      * @param bo        查询条件（onlyMine=true 时叠加 create_by 过滤）

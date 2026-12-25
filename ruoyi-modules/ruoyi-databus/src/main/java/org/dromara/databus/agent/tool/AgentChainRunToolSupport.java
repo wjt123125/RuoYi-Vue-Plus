@@ -34,7 +34,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-import static org.dromara.databus.agent.tool.AgentToolText.trimToNull;
+import static org.dromara.databus.agent.support.AgentToolText.trimToNull;
 import static org.dromara.databus.constant.AgentConstants.ACTION_CONFIRM;
 import static org.dromara.databus.constant.AgentConstants.ERROR_CONFIG;
 import static org.dromara.databus.constant.AgentConstants.ERROR_ENVIRONMENT;

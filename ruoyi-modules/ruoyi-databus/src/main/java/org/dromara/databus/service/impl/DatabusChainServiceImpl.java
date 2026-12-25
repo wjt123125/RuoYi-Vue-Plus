@@ -57,6 +57,11 @@ public class DatabusChainServiceImpl implements IDatabusChainService {
     }
 
     @Override
+    public Long findIdByCode(String chainCode) {
+        return querySupport.findIdByCode(chainCode);
+    }
+
+    @Override
     public PageResult<DatabusChainVo> queryPageList(DatabusChainBo bo, PageQuery pageQuery, Long userId) {
         return querySupport.queryPageList(bo, pageQuery, userId);
     }

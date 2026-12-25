@@ -2,7 +2,8 @@ package org.dromara.databus.agent.tool;
 
 import org.dromara.databus.agent.run.AgentRunContext;
 import lombok.RequiredArgsConstructor;
-import static org.dromara.databus.agent.tool.AgentToolText.trimToNull;
+import static org.dromara.databus.agent.support.AgentToolText.formatTime;
+import static org.dromara.databus.agent.support.AgentToolText.trimToNull;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.domain.PageResult;
 import org.dromara.common.mybatis.core.page.PageQuery;
@@ -22,8 +23,6 @@ import org.dromara.databus.service.IDatabusComponentService;
 import org.dromara.databus.service.IDatabusConnectionService;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -61,8 +60,6 @@ public class AgentQueryToolSupport {
      * 单张表最多回传的字段数，避免宽表撑爆上下文
      */
     private static final int MAX_SCHEMA_COLUMNS_PER_TABLE = 100;
-
-    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final IDatabusChainService chainService;
     private final IDatabusComponentService componentService;
@@ -589,9 +586,5 @@ public class AgentQueryToolSupport {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("cursor 必须是上一页返回的 nextCursor 数字");
         }
-    }
-
-    private static String formatTime(LocalDateTime time) {
-        return time == null ? null : TIME_FORMATTER.format(time);
     }
 }

@@ -77,6 +77,6 @@ create table databus_execution_node (
 
 -- ----------------------------
 -- 菜单与权限：正本已收敛至 script/sql/databus_menu.sql
---   （2026-10-23 tabs 收敛终态，全量重建型：开头按三段 id 范围清旧、再全量 insert，
+--   （全量重建型：开头按三段 id 范围清旧、再全量 insert，
 --   1 条 M 目录 20000 + 54 条 F 行直接挂靠，含 5 条 list 载体行；本脚本只管 DDL）
 -- ----------------------------

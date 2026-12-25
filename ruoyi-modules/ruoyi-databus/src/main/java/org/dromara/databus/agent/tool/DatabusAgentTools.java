@@ -6,7 +6,7 @@ import org.dromara.databus.agent.event.AgentCardChannel;
 import org.dromara.databus.agent.event.AgentCard;
 import org.dromara.databus.agent.support.AgentGuard;
 import lombok.RequiredArgsConstructor;
-import static org.dromara.databus.agent.tool.AgentToolText.trimToNull;
+import static org.dromara.databus.agent.support.AgentToolText.trimToNull;
 import org.dromara.common.core.domain.PageResult;
 import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.common.mybatis.core.page.PageQuery;
@@ -34,12 +34,16 @@ import java.util.UUID;
 import static org.dromara.databus.constant.AgentConstants.MAX_CARD_OPTIONS;
 import static org.dromara.databus.constant.AgentConstants.MAX_PAGE_SIZE;
 import static org.dromara.databus.constant.AgentConstants.PERMISSION_ADD;
+import static org.dromara.databus.constant.AgentConstants.PERMISSION_EXECUTION_LIST;
 import static org.dromara.databus.constant.AgentConstants.PERMISSION_EXECUTION_QUERY;
+import static org.dromara.databus.constant.AgentConstants.PERMISSION_MONITOR_QUERY;
 import static org.dromara.databus.constant.AgentConstants.PERMISSION_RUN;
 import static org.dromara.databus.constant.AgentConstants.PERMISSION_WRITE;
 import static org.dromara.databus.constant.AgentConstants.TOOL_ASK_USER;
 import static org.dromara.databus.constant.AgentConstants.TOOL_ATTACHMENT_READ;
 import static org.dromara.databus.constant.AgentConstants.TOOL_EXECUTION_RECORD_READ;
+import static org.dromara.databus.constant.AgentConstants.TOOL_EXECUTION_RECORD_SEARCH;
+import static org.dromara.databus.constant.AgentConstants.TOOL_MONITOR_METRIC_READ;
 import static org.dromara.databus.constant.AgentConstants.TOOL_CHAIN_DRAFT_SAVE;
 import static org.dromara.databus.constant.AgentConstants.TOOL_CHAIN_GET;
 import static org.dromara.databus.constant.AgentConstants.TOOL_CHAIN_RUN;
@@ -56,8 +60,11 @@ import static org.dromara.databus.constant.ComponentConstants.FIELD_SCHEMA;
 import static org.dromara.databus.constant.ComponentConstants.FIELD_SCRIPT;
 
 /**
- * Databus 工具集：切片 2「读物料」（只读检索）+ 切片 3「改画布」（{@code databus_chain_draft_save}）
- * + 切片 6「试跑」（{@code databus_chain_run}）。
+ * Databus 工具集，15 个工具按读写分三类：
+ * 只读检索（链路 / 物料 / 连接 / 连接器 / 库表结构 / 附件正文）、
+ * 诊断只读（执行记录检索与读取、监控指标）、
+ * 写与试跑（{@code databus_chain_draft_save}、{@code databus_component_draft_save}、{@code databus_chain_run}），
+ * 外加一个不碰数据的交互工具 {@code databus_ask_user}。
  * <p>
  * 写工具也不拼 EL、不写 canvasData：树交给 {@code IDatabusChainService} 生成 EL，画布交给前端按
  * cmpProperty 全量重画；每次动手前由 {@code IDatabusAgentSnapshotService} 落快照，回滚只认服务端快照。
@@ -84,6 +91,7 @@ public class DatabusAgentTools {
     private final AgentQueryToolSupport searchSupport;
     private final DatabusAgentAttachmentToolSupport attachmentSupport;
     private final AgentExecutionRecordToolSupport executionRecordSupport;
+    private final AgentMonitorMetricToolSupport monitorMetricSupport;
     private final AgentChainDraftToolSupport chainDraftSupport;
     private final AgentChainRunToolSupport chainRunSupport;
     private final AgentComponentDraftToolSupport componentDraftSupport;
@@ -150,6 +158,10 @@ public class DatabusAgentTools {
         + "注意：执行级入参/出参任何日志档位都有；节点级入参/出参快照只有 FULL 档才有，"
         + "BASIC 档 nodes 仍会返回但节点 input/output 为空，这不代表整条记录没有入参出参。"
         + "入参、出参与错误信息均已脱敏，并按上限裁剪，超出会标注「已截断」。"
+        + "摘要里的 chainId 可直接喂给 databus_chain_get 看链路结构。"
+        + "记录是执行当时的快照，chain_get 返回的是当前链路：链路 updateTime 晚于记录 startTime 时，"
+        + "要说明「失败发生在旧配置上、当前链路已改过」，不要拿现在的结构解释过去的失败。"
+        + "结论里写清证据：记录 id、节点 tag、节点耗时、错误摘要。"
         + "需要执行记录查询权限，无权限会被直接拒绝。身份由服务端会话绑定，不要传 userId 之类的身份参数。")
     public String executionRecordRead(
         @ToolParam(description = "执行记录 id") Long executionId,
@@ -159,6 +171,88 @@ public class DatabusAgentTools {
         args.put("nodeId", nodeId);
         return toolExecution.execute(TOOL_EXECUTION_RECORD_READ, args, PERMISSION_EXECUTION_QUERY,
             ctx -> executionRecordSupport.doExecutionRecordRead(executionId, nodeId));
+    }
+
+    /**
+     * 检索链路执行记录（只读）。
+     *
+     * @param chainId       链路 id
+     * @param chainCode     链路编码
+     * @param status        执行状态
+     * @param triggerSource 触发来源
+     * @param hours         时间窗小时数
+     * @param pageNum       页码
+     * @param pageSize      每页条数
+     * @return JSON 结果
+     */
+    @AgentToolStep(title = "检索执行记录", target = {"chainCode", "chainId", "status"}, fallback = "最近记录")
+    @Tool(name = TOOL_EXECUTION_RECORD_SEARCH, description = "检索链路执行记录（只读），用来自己找到「哪条记录失败了」，"
+        + "不要反过来问用户要记录 id。按链路（chainId 或 chainCode）、状态、触发来源与时间窗查，"
+        + "返回摘要行：executionId、chainId、chainCode、status、triggerSource、startTime、duration、错误摘要，"
+        + "不含入参出参；要看明细用 databus_execution_record_read。"
+        + "排查失败按这个顺序：本工具找记录 → databus_execution_record_read 不带 nodeId 看摘要、定位失败节点 → "
+        + "带该节点 id 取入参出参片段 → databus_chain_get(chainId) 看链路结构 → 给结论。"
+        + "结论里必须写清证据：记录 id、节点 tag、节点耗时、错误摘要。"
+        + "时间窗必带（默认 7 天、最大 30 天，执行记录只保留 30 天）。"
+        + "triggerSource=ALERT 是告警通知链自己的执行，排查业务失败先排除。"
+        + "查不到记录不等于没失败：日志档 OFF 不写记录、BASIC 档只有总账没有节点明细、过期会被清理、无权限会被拒绝，"
+        + "照实说明是哪一种，不要编造。"
+        + "链路结构只有你自己创建的或模板链路能读；读不到时只按执行记录给结论并说明这一点，不要凭节点名猜结构。"
+        + "需要执行记录列表权限。身份由服务端会话绑定，不要传 userId 之类的身份参数。")
+    public String executionRecordSearch(
+        @ToolParam(description = "链路 id，取上下文引用卡里的 id 或摘要行的 chainId", required = false) Long chainId,
+        @ToolParam(description = "链路编码，与 chainId 二选一；编码不存在会直接报错", required = false) String chainCode,
+        @ToolParam(description = "执行状态：RUNNING / SUCCESS / FAILED，留空不筛选", required = false) String status,
+        @ToolParam(description = "触发来源：MANUAL / API / ALERT / SCHEDULED，留空不筛选", required = false) String triggerSource,
+        @ToolParam(description = "最近多少小时，默认 168（7 天），最大 720（30 天）", required = false) Integer hours,
+        @ToolParam(description = "页码，默认 1", required = false) Integer pageNum,
+        @ToolParam(description = "每页条数，默认 10，最大 20", required = false) Integer pageSize) {
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("chainId", chainId);
+        args.put("chainCode", chainCode);
+        args.put("status", status);
+        args.put("triggerSource", triggerSource);
+        args.put("hours", hours);
+        args.put("pageNum", pageNum);
+        args.put("pageSize", pageSize);
+        return toolExecution.execute(TOOL_EXECUTION_RECORD_SEARCH, args, PERMISSION_EXECUTION_LIST,
+            ctx -> executionRecordSupport.doExecutionRecordSearch(chainId, chainCode, status, triggerSource,
+                hours, pageNum, pageSize));
+    }
+
+    /**
+     * 读取监控指标（只读）。
+     *
+     * @param section   指标段
+     * @param hours     窗口小时数
+     * @param topN      条数上限
+     * @param chainCode 链路编码（仅 chainHealth）
+     * @return JSON 结果
+     */
+    @AgentToolStep(title = "读取监控指标", target = {"section", "chainCode"})
+    @Tool(name = TOOL_MONITOR_METRIC_READ, description = "读取监控指标（只读），与监控大盘同一套聚合数据。"
+        + "section 决定取哪一段：overview 概览（当前窗口与上一等长窗口，环比自己算）、trend 小时趋势（最多回最近 48 点）、"
+        + "ranking 三张排行（链路失败 chainFailures / 节点耗时 slowNodes / 错误热点 hotErrors）、"
+        + "errorStream 实时错误流（读原始总账，每行带 executionId 可直接喂给 databus_execution_record_read）、"
+        + "chainHealth 链路健康（调用量/成功率/平均/P95，传 chainCode 只取该链路一行）。"
+        + "问「哪步慢」用 ranking 的 slowNodes 找候选，再用 chainHealth 看是不是持续问题，"
+        + "最后用 databus_execution_record_read 的节点耗时确认单次情况。"
+        + "口径：指标按整点聚合，最近一个未结束的小时还没入库，窗口内没数据不代表没执行；"
+        + "节点指标按「被执行的链路编码 + 节点 tag + 组件类型」聚合，子链步骤会算到主链编码下，"
+        + "要指认子链需回单条记录看 ownerChain 与 depth；节点级指标只有日志档 FULL 的链路才有。"
+        + "错误文本已脱敏。需要监控查询权限。身份由服务端会话绑定，不要传 userId 之类的身份参数。")
+    public String monitorMetricRead(
+        @ToolParam(description = "指标段：overview / trend / ranking / errorStream / chainHealth") String section,
+        @ToolParam(description = "窗口小时数，默认 24，最大 720；errorStream 读实时总账，不看这个参数", required = false) Integer hours,
+        @ToolParam(description = "排行与链路健康的条数，默认 10，最大 20；errorStream 用它当条数上限", required = false) Integer topN,
+        @ToolParam(description = "链路编码，仅 chainHealth 用：只取该链路一行", required = false) String chainCode) {
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("section", section);
+        args.put("hours", hours);
+        args.put("topN", topN);
+        args.put("chainCode", chainCode);
+        return toolExecution.execute(TOOL_MONITOR_METRIC_READ, args, PERMISSION_MONITOR_QUERY,
+            ctx -> monitorMetricSupport.doMonitorMetricRead(section, hours, topN, chainCode));
     }
 
     /**

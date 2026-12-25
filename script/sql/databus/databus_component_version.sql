@@ -1,6 +1,6 @@
 -- ----------------------------
 -- 数据总线脚本组件版本表 databus_component_version
--- 2026-10-06 javax-pro 脚本宿主（提前开工）配套 DDL。
+-- 脚本组件宿主配套 DDL。
 --
 -- 语义：databus_component.script_body 每保存一版（保存即编译、失败不落库），
 --   本表追加一行（append-only 审计），主表 version 指向当前版本号；
@@ -32,8 +32,8 @@ create table if not exists databus_component_version (
 
 -- ----------------------------
 -- 菜单：脚本编辑按钮（正本已迁移）
--- 2026-10-06 起「脚本编辑」权限由 databus_component.sql 菜单段统一播种
--- （menu_id=1761400000000020014，挂组件管理 20009 下，幂等先删后插）。
+-- 「脚本编辑」权限由 script/sql/databus_menu.sql 统一播种
+-- （menu_id=1761400000000020014，挂 M 目录 20000 下）。
 -- 本片段旧 055 已废弃，此处只保留清理语句：重跑时主动清除旧种子残留；不再 insert。
 -- ----------------------------
 delete from sys_role_menu where menu_id = 1762000000000000055;

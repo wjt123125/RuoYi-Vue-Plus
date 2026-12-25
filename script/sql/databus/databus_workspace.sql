@@ -1,9 +1,9 @@
 -- ----------------------------
--- 数据总线工作区脚本 databus_workspace.sql（2026-10-17 工作区融合，workbench-unification.md §3/§5）
+-- 数据总线工作区脚本 databus_workspace.sql（workbench-unification.md §3/§5）
 -- 本脚本取代已删除的 databus_chain_directory.sql，承接两件事：
 --   ① 统一目录表 databus_directory（原 databus_chain_directory 退役；链路 + 自建组件混装叶子）
 --   ② 用户收藏表 databus_user_favorite（个人化组织维度，fork 引用记录同构基座）
--- 菜单与授权正本已收敛至 script/sql/databus_menu.sql（2026-10-23 tabs 收敛终态，全量重建型），
+-- 菜单与授权正本已收敛至 script/sql/databus_menu.sql（全量重建型），
 --   本脚本不再播任何 sys_menu / sys_role_menu 行，只管两张工作台表的 DDL 与目录属主回填。
 -- 执行顺序：本脚本（DDL+回填）与 databus_menu.sql（菜单全量重建）相互独立，任意先后。
 --
@@ -54,12 +54,12 @@ create table databus_user_favorite (
 
 -- ----------------------------
 -- 菜单与权限：正本已收敛至 script/sql/databus_menu.sql
---   （2026-10-23 tabs 收敛终态，全量重建型：开头按三段 id 范围清旧、再全量 insert，
+--   （全量重建型：开头按三段 id 范围清旧、再全量 insert，
 --   1 条 M 目录 20000 + 54 条 F 行直接挂靠，含 5 条 list 载体行；本脚本只管 DDL 与目录属主回填）
 -- ----------------------------
 
 -- ----------------------------
--- 目录属主回填（2026-10-22 实测纠偏，decisions §十二-2 启用 owner_id）
+-- 目录属主回填（decisions §十二-2 启用 owner_id）
 -- 资源树改按人隔离：存量「团队共享树」（owner_id null）行回填属主，否则创建者自己也看不见。
 -- 全新环境刚建表为空行集，此段为无操作；幂等（owner_id is null 只补一次）。
 -- ----------------------------

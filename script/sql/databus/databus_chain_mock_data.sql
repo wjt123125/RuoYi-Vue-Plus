@@ -8,7 +8,7 @@
 -- 只清 databus_chain 草稿本体；已发布链路留在 lf_chain 的旧规则不动，重新发布会覆盖。
 -- ----------------------------
 -- 归属：种子资源统一挂到测试账号 test 名下（create_by/create_dept 直接写入 INSERT，不使用事后 UPDATE）。
--- 例外：chain-ref / subChain_demo 两条级联测试料挂 admin（2026-10-24 施工：级联安装测试需「admin 卖家→test1 审核→test 买家」三方闭环，见 decisions §十四-2）。
+-- 例外：chain-ref / subChain_demo 两条级联测试料挂 admin（级联安装测试需「admin 卖家→test1 审核→test 买家」三方闭环，见 decisions §十四-2）。
 set @db_seed_test_uid := (select user_id from sys_user where user_name = 'test' and del_flag = '0' limit 1);
 set @db_seed_test_did := (select dept_id from sys_user where user_name = 'test' and del_flag = '0' limit 1);
 set @db_seed_admin_uid := (select user_id from sys_user where user_name = 'admin' and del_flag = '0' limit 1);
@@ -184,7 +184,7 @@ values
   (1762000000000100029, 'catch-type-route', 'CATCH 按异常类型路由（纯本地·组件版）', 1, 'DRAFT', null, null, '{"type":"CATCH","children":[{"id":"exceptionThrower","type":"NodeComponent","properties":{"tag":"exceptionThrower1","data":"{\\"exceptionClass\\":\\"{{ $.vars.exceptionClass }}\\",\\"message\\":\\"模拟异常：{{ $.vars.exceptionClass }}\\"}"}},{"type":"THEN","children":[{"id":"exceptionInspect","type":"NodeComponent","properties":{"tag":"exceptionInspect1","data":"{\\"routes\\":[{\\"type\\":\\"ARGUMENT\\",\\"className\\":\\"java.lang.IllegalArgumentException\\"},{\\"type\\":\\"NPE\\",\\"className\\":\\"java.lang.NullPointerException\\"},{\\"type\\":\\"STATE\\",\\"className\\":\\"java.lang.IllegalStateException\\"}],\\"matchCause\\":true,\\"defaultType\\":\\"OTHER\\"}"}},{"type":"SWITCH","properties":{"outletLabels":["argHandler","npeHandler","stateHandler","otherHandler"]},"condition":{"id":"switchRoute","type":"NodeSwitchComponent","properties":{"tag":"exSwitch1","data":"{\\"source\\":\\"{{ $.nodes.exceptionInspect1.type }}\\",\\"cases\\":[{\\"value\\":\\"ARGUMENT\\",\\"target\\":\\"argHandler\\"},{\\"value\\":\\"NPE\\",\\"target\\":\\"npeHandler\\"},{\\"value\\":\\"STATE\\",\\"target\\":\\"stateHandler\\"},{\\"value\\":\\"OTHER\\",\\"target\\":\\"otherHandler\\"}]}"}},"children":[{"id":"setValue","type":"NodeComponent","properties":{"tag":"setValue1","data":"{\\"value\\":\\"参数异常已兜底：{{ $.nodes.exceptionInspect1.message }}\\"}"}},{"id":"setValue","type":"NodeComponent","properties":{"tag":"setValue2","data":"{\\"value\\":\\"空指针已兜底：{{ $.nodes.exceptionInspect1.message }}\\"}"}},{"id":"setValue","type":"NodeComponent","properties":{"tag":"setValue3","data":"{\\"value\\":\\"状态冲突已兜底：{{ $.nodes.exceptionInspect1.message }}\\"}"}},{"id":"setValue","type":"NodeComponent","properties":{"tag":"setValue4","data":"{\\"value\\":\\"其他异常已兜底：{{ $.nodes.exceptionInspect1.className }}\\"}"}}]},{"id":"response","type":"NodeComponent","properties":{"tag":"response1","data":"{\\"result\\":false,\\"msg\\":\\"异常已按类型路由：{{ $.nodes.exceptionInspect1.type }}\\",\\"dataPath\\":\\"{{ $.nodes.setValue1.value }}\\"}"}}]}]}', 'BASIC', '[{"path":"$.vars.exceptionClass","type":"text","defaultValue":"java.lang.IllegalArgumentException","required":false}]', '[{"name":"exceptionClass","type":"string","source":"INPUT","required":false,"defaultValue":"java.lang.IllegalArgumentException"}]', sysdate(), '零脚本 CATCH 分流示范：入参 exceptionClass 传异常全限定类名，exceptionThrower 抛异常，DO 内 exceptionInspect 按有序 instanceof 识别（支持子类/cause 链），SWITCH 四路兜底。测法：java.lang.IllegalArgumentException→ARGUMENT，java.lang.NullPointerException→NPE，java.lang.IllegalStateException→STATE，java.lang.RuntimeException→OTHER', 'USER', @db_seed_test_did, @db_seed_test_uid);
 
 -- ----------------------------
--- 告警/邮件通道自测链路（2026-10-12 增，阶段5 监控体系落地·验收②）
+-- 告警/邮件通道自测链路
 -- 两条都是草稿（status=DRAFT）：需在链路工作台点发布、推 Rule-DB 后才可正式执行。
 -- 告警引擎只认 databus_execution 记录，而试运行不落库（DatabusExecutor.executeByEl 不挂牌），
 -- 故验 B 必须走正式执行。
@@ -206,7 +206,7 @@ values
   (1762000000000100902, 'alert-test-random-fail', '告警测试·随机失败（randomFail）', 1, 'DRAFT', null, null, '{"type":"THEN","children":[{"id":"randomFail","type":"NodeComponent","properties":{"tag":"randomFail1","data":"{\\"failRate\\":0.8}"}}]}', 'BASIC', '[]', null, sysdate(), '告警引擎自测：发布后连续手动执行，八成随机失败、两成成功；连错 3 次触发 FIRING 告警，偶发成功后自动恢复，可无限循环复测（规则见 databus_alert_seed.sql）。', 'USER', @db_seed_test_did, @db_seed_test_uid);
 
 -- ----------------------------
--- 闭包联审测试链组（2026-10-24 闭包联审）：主链 review-main-demo --chain-ref--> 子链 review-sub-demo
+-- 闭包联审测试链组：主链 review-main-demo --chain-ref--> 子链 review-sub-demo
 -- --NodeComponent--> 组件 reviewEcho（组件行由 databus_component_seed.sql ③ 灌入，需先跑该文件）。
 -- 三者都不随市场种子上架，验证「上架主链连带依赖补 PENDING 单 → 审核详情页就地逐个通过 → 主链通过」。
 -- 归属 admin（同 chain-ref/subChain_demo 三方闭环口径：admin 上架 → test1 审核）。
@@ -223,7 +223,7 @@ values
   (1762000000000100031, 'review-main-demo', '联审测试·主链', 1, 'DRAFT', null, null, '{"type":"THEN","children":[{"id":"review-sub-demo","type":"CHAIN"}]}', 'BASIC', null, sysdate(), 'chain-ref 引用 review-sub-demo：上架本链应连带子链与 reviewEcho 组件各补一张 PENDING 审核单', 'USER', @db_seed_admin_did, @db_seed_admin_uid);
 
 -- ----------------------------
--- JDBC 连接器实测链组（正本 docs/databus-jdbc-connector-plan.md §十一 阶段 B 验证清单第 2-4 条）
+-- JDBC 连接器实测链组（正本 docs/databus-jdbc-connector-plan.md §十一 验证清单第 2-4 条）
 -- 六条链覆盖 dbQuery / dbExecute / dbBatch 三个脚本组件，全部指向连接 jdbc-mysql-demo。
 -- 前置三件（缺一即执行报错，报错内容本身就是诊断线索）：
 --   1) script/sql/databus_jdbc_demo_mysql.sql 已执行（建库 + databus_demo 账号 + 三张靶表）；

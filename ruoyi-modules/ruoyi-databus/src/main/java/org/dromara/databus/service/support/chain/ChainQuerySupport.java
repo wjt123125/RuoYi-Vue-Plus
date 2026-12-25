@@ -43,6 +43,22 @@ public class ChainQuerySupport {
     }
 
     /**
+     * 按编码精确解析链路 id：编码全局唯一（uk_chain_code），最多命中一条。
+     * <p>
+     * 列表查询的 chainCode 条件是 like，不能拿来做精确解析（查 sync 会连 sync-all 一起捞回来）。
+     * select 只取 id，不把 canvas_data / el_expression 两个大字段拉进内存。
+     *
+     * @param chainCode 链路编码
+     * @return 链路 id，编码不存在或已删除时返回 null
+     */
+    public Long findIdByCode(String chainCode) {
+        DatabusChain chain = chainMapper.selectOne(Wrappers.<DatabusChain>lambdaQuery()
+            .select(DatabusChain::getId)
+            .eq(DatabusChain::getChainCode, chainCode));
+        return chain == null ? null : chain.getId();
+    }
+
+    /**
      * 列表分页。
      *
      * @param bo        查询条件

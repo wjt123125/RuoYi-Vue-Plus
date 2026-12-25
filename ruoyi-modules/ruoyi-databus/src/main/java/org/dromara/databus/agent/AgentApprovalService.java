@@ -2,7 +2,7 @@ package org.dromara.databus.agent;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
-import static org.dromara.databus.agent.tool.AgentToolText.trimToNull;
+import static org.dromara.databus.agent.support.AgentToolText.trimToNull;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.json.utils.JsonUtils;
@@ -31,7 +31,7 @@ import static org.dromara.databus.constant.AgentConstants.KIND_READ;
 import static org.dromara.databus.constant.AgentConstants.KIND_WRITE;
 
 /**
- * 会话级操作审批：模式读写 + 链路风险扫描 + 放行判定（阶段六）。
+ * 会话级操作审批：模式读写 + 链路风险扫描 + 放行判定。
  * <p>
  * 判定权只在本类：模型只负责把 {@link Impact} 解释给人听，不能改变放行结果。
  * AUTO 规则只依赖链路上已有的事实（组件编码、分类/分组、节点参数），

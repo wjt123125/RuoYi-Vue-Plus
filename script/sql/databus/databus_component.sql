@@ -1,8 +1,8 @@
 -- ----------------------------
 -- 数据总线组件元信息表 databus_component
--- 2026-10-06 按终局「原子的家」重建（表无正式数据，drop/recreate 零迁移）。
+-- 本表无正式数据，drop/recreate 零迁移。
 --
--- 列分三种语义（2026-10-06 属性归属立法，正本见 .trae/work-state.md 组件管理页段）：
+-- 列分三种语义：
 --   ① 契约缓存：node_type/editor/param_schema/data_example/input_schema/output_schema
 --      第一步由 form 字段构造器直填；第二步 javax-pro 脚本原子保存管线编译反射物化回填，
 --      form 转只读（schema 唯一事实源是脚本工件内的 @DatabusCmp/@DatabusProp，列只是缓存）。
@@ -29,7 +29,7 @@ create table databus_component (
     category          varchar(32)     not null                  comment '台账五分类（PROTOCOL/DATA/FLOW_CONTROL/AI/PLATFORM）【治理】',
     group_name        varchar(32)     default null              comment '物料面板七组（flow/sequence/branch/loop/other/subflow/business）【治理】',
     domain            varchar(16)     default null              comment '业务叶子业务域（取值见 databus_component_domain 字典行；空＝未指派：普通叶子由前端按 databus_component_domain.is_default 行归入兜底域；node_type ≠ NODE 的件由后端派生为 slot，不走兜底）【治理】',
-    directory_id      bigint(20)      default null              comment '归属目录id（null=未归组；databus_directory 统一资源树，2026-10-17 增）【治理】',
+    directory_id      bigint(20)      default null              comment '归属目录id（null=未归组；databus_directory 统一资源树）【治理】',
     icon              varchar(100)    default null              comment '图标（Iconify Phosphor 集图标名 ph:*）【治理】',
     color             varchar(16)     default null              comment '面板色值（如 #409eff）【治理】',
     sort              int(11)         default 100               comment '面板排序（升序）【治理】',
@@ -49,7 +49,7 @@ create table databus_component (
     deprecated        char(1)         default '0'               comment '废弃标记（0正常 1废弃；废弃件老链路可见、面板置灰）【治理】',
     deprecate_note    varchar(200)    default null              comment '废弃提示文案（引导替代组件）【治理】',
     doc_url           varchar(255)    default null              comment '文档链接（wiki 锚点或外部 URL）【治理】',
-    owner_type        varchar(16)     not null default 'USER'   comment '归属类型（SYSTEM 系统资源/USER 用户资源；上架权限判据，2026-11-05 增）',
+    owner_type        varchar(16)     not null default 'USER'   comment '归属类型（SYSTEM 系统资源/USER 用户资源；上架权限判据）',
     create_dept       bigint(20)      default null              comment '创建部门',
     create_by         bigint(20)      default null              comment '创建者',
     create_time       datetime        default null              comment '创建时间',
@@ -65,7 +65,7 @@ create table databus_component (
 ) engine=innodb comment='数据总线组件元信息表（原子物料的家：契约缓存+治理真身+脚本工件）';
 
 -- ----------------------------
--- 官方件入库（2026-12-06）：
+-- 官方件入库：
 --   owner_type=SYSTEM 的官方脚本件（如 aiChat）源码正本也落本表 script_body，
 --   由 script/sql/databus/databus_component_ai_chat.sql 幂等写入；启动补课与
 --   POST /databus/component/script/reload 编译后回填契约缓存列，不再从
@@ -74,6 +74,6 @@ create table databus_component (
 
 -- ----------------------------
 -- 菜单与权限：正本已收敛至 script/sql/databus_menu.sql
---   （2026-10-23 tabs 收敛终态，全量重建型：开头按三段 id 范围清旧、再全量 insert，
+--   （全量重建型：开头按三段 id 范围清旧、再全量 insert，
 --   1 条 M 目录 20000 + 54 条 F 行直接挂靠，含 5 条 list 载体行；本脚本只管 DDL）
 -- ----------------------------

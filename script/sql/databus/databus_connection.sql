@@ -1,6 +1,6 @@
 -- ----------------------------
 -- 数据总线连接管理表 databus_connection
--- 1D-P0 步骤 6 建表，2026-09-18 按设计文档 §16 决策重构：
+-- 按设计文档 §16 决策设计：
 -- 通用元数据列 + config（明文 JSON）+ credentials（AES 加密 JSON），
 -- 不再为每种 connector 的参数平铺加列，未来新增 connector 零 DDL。
 -- 三层物料模型第二层（Connection 实例）的落库表，组件层通过 connection_id 引用。
@@ -32,7 +32,7 @@ create table databus_connection (
 
 -- ----------------------------
 -- 菜单与权限：正本已收敛至 script/sql/databus_menu.sql
---   （2026-10-23 tabs 收敛终态，全量重建型：开头按三段 id 范围清旧、再全量 insert，
+--   （全量重建型：开头按三段 id 范围清旧、再全量 insert，
 --   1 条 M 目录 20000 + 54 条 F 行直接挂靠，含 5 条 list 载体行；本脚本只管 DDL 与连接种子数据）
 -- ----------------------------
 
@@ -41,7 +41,7 @@ create table databus_connection (
 -- connection_id = bpm-default，与前端 mock-presets / CmpProps.vue 引用的 ID 对齐；
 -- config 字段名与 BpmHttpConnectionCfg / BpmHttpConnector describe() 的 configSchema 对齐，
 -- apiSecret 属敏感字段（describe 标 sensitive），落 credentials 列。
--- 鉴权：2026-09-20 起唯一通道 /portal/openapi（access_key + HmacMD5 签名），
+-- 鉴权：唯一通道 /portal/openapi（access_key + HmacMD5 签名），
 --       种子值 databus/databus 为现场 CC 身份策略弱值，仅本地开发用，上线前必须轮换强随机串。
 -- 注意：手写 INSERT 不经过 MyBatis @EncryptField 加密拦截器，credentials 为明文 JSON；
 --       无密文头值读取时原样返回（兼容），在连接管理页重新保存一次即转为 AES 密文。
@@ -58,7 +58,7 @@ values
    'Y', sysdate(), '0', 'BPM 端总线 app 种子连接（OpenAPI 签名网关）；endpoint/密钥按实际环境修改');
 
 -- ----------------------------
--- JDBC 示例连接种子（阶段 B 第 9 步，正本 docs/databus-jdbc-connector-plan.md §10.2）
+-- JDBC 示例连接种子（正本 docs/databus-jdbc-connector-plan.md §10.2）
 -- connection_id = jdbc-default，与 databus_component_seed.sql 里 dbQuery/dbExecute/dbBatch
 --   三件的 data_example 引用对齐（同 bpm-default 与 mock-presets 对齐的口径）。
 -- connector_type 存**具体 type**（jdbc-postgresql），不是能力族 jdbc——族在连接器包的
@@ -120,7 +120,7 @@ values
 --   真正可选的开关（topK / stopSequences / extraBody / 思考模式参数名与可选值）保持不写，
 --   写入会把「未启用」变成有值的假启用。
 -- 幂等：先按主键或 connection_id 删旧种子再插入。
--- 2026-12-22：不再种 deepseek-flash，AI 节点统一指向 qwen3.8-flash，重跑脚本不会恢复 llm-deepseek 连接。
+-- 不再种 deepseek-flash：AI 节点统一指向 qwen3.8-flash，重跑脚本不会恢复 llm-deepseek 连接。
 -- ----------------------------
 delete from databus_connection
  where id in (1762000000000020011, 1762000000000020012)

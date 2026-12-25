@@ -1,6 +1,6 @@
 -- ----------------------------
 -- JDBC 连接器实测靶库（MySQL）：独立库 + 专用账号 + 覆盖类型矩阵的测试表
--- 正本 docs/databus-jdbc-connector-plan.md §十一 阶段 B 验证清单的落地料；
+-- 正本 docs/databus-jdbc-connector-plan.md §十一 验证清单的落地料；
 -- 与 databus_connection 里 connection_id='jdbc-mysql-demo' 的种子行配套（同目录 databus_connection.sql）。
 --
 -- 为什么单独一个库：平台自己的库是 ry-vue，JDBC 连接器测的是「平台之外的第三方库」，

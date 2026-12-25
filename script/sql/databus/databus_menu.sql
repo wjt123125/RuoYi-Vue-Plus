@@ -1,5 +1,5 @@
 -- ----------------------------
--- 数据总线菜单与权限正本 databus_menu.sql（2026-10-23 全量重建型）
+-- 数据总线菜单与权限正本 databus_menu.sql（全量重建型）
 -- 取代此前散落在 chain/component/market/connection/execution/monitor/alert/workspace
 --   八个脚本里的菜单段，以及补丁脚本 databus_admin_menu_cleanup.sql（均已退役删除）。
 --
@@ -7,7 +7,7 @@
 --       → ②全量 insert：1 条 M 目录 + 64 条 F 权限行，全部直接挂 M 20000。
 -- 幂等：开头即 wipe，重跑等于整体重建；不写增量补丁、不写 not exists 条件插入。
 --
--- 【tabs 收敛终态（docs/databus-workspace-tabs.md §13.2）】
+-- 【工作台 tab 化后的菜单结构（docs/databus-workspace-tabs.md §13.2）】
 --   后台菜单只留 M 目录 20000 一个容器行，全部 F 权限行直接挂靠；
 --   工作台页面 /databus/workspace 由前端固定路由直达（plus-ui router/index.ts），
 --   /databus 动态枝已被 permission.ts 整枝剔除，不再需要任何 C 行页面菜单。
@@ -62,7 +62,7 @@ insert into sys_menu values (1761400000000020000, '数据总线', 0, 7, 'databus
 -- ----------------------------
 -- ③ 工作区：目录 + 收藏（order 1~8）
 -- ----------------------------
-insert into sys_menu values (1761400000000020024, '目录列表查看', 1761400000000020000, 1, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:directory:list', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '工作区统一资源树 list 载体（tabs 收敛后由原 C 行 20009 迁 F 行）');
+insert into sys_menu values (1761400000000020024, '目录列表查看', 1761400000000020000, 1, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:directory:list', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '工作区统一资源树 list 载体（由原 C 行 20009 迁为 F 行）');
 insert into sys_menu values (1762000000000020041, '目录查询', 1761400000000020000, 2, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:directory:query', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '');
 insert into sys_menu values (1762000000000020042, '目录新增', 1761400000000020000, 3, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:directory:add', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '工作区统一资源树右键新建目录');
 insert into sys_menu values (1762000000000020043, '目录修改', 1761400000000020000, 4, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:directory:edit', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '重命名/排序/拖拽换父（后端防环）/链路与组件归属移动');
@@ -122,12 +122,12 @@ insert into sys_menu values (1761400000000020031, '物料分类治理', 17614000
 insert into sys_menu values (1761400000000020025, '连接器列表查看', 1761400000000020000, 46, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:connector:list', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, 'GET /databus/connector/defs（内置∪def 合并视图；连接管理页 CONNECTOR_OPTIONS 动态化）');
 insert into sys_menu values (1761400000000020026, '连接器包上传', 1761400000000020000, 47, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:connector:upload', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, 'POST /databus/connector/packages（市场 tab 内上传 zip，校验+落盘+入库；同 type 升版本＝热更新）');
 insert into sys_menu values (1761400000000020027, '连接器启停与废弃', 1761400000000020000, 48, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:connector:edit', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, 'POST defs/{type}/enable|disable|deprecate（运行层 PENDING/ENABLED/DISABLED/DEPRECATED；未启用/禁用挡新建连接不拦存量；废弃＝停机退役的终态，不可逆，之后只能卸载）');
-insert into sys_menu values (1761400000000020028, '连接器卸载', 1761400000000020000, 49, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:connector:remove', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, 'DELETE defs/{type}（默认拒绝在用连接；?force=true 管理员强制，存量连接悬空自然衰减）；menu_id 20029（2026-10-24 施工纠偏：原 20028 与组件列表查看撞 id，decisions 菜单收敛终态未覆盖此撞号）');
+insert into sys_menu values (1761400000000020028, '连接器卸载', 1761400000000020000, 49, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:connector:remove', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, 'DELETE defs/{type}（默认拒绝在用连接；?force=true 管理员强制，存量连接悬空自然衰减）；menu_id 20029（原 20028 与组件列表查看撞 id，故改号）');
 
 -- ----------------------------
 -- ⑧ 连接（order 50~55）
 -- ----------------------------
-insert into sys_menu values (1762000000000000016, '连接列表查看', 1761400000000020000, 50, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:connection:list', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '连接管理列表接口载体（tabs 收敛后由原 C 行 010 迁 F 行）');
+insert into sys_menu values (1762000000000000016, '连接列表查看', 1761400000000020000, 50, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:connection:list', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '连接管理列表接口载体（由原 C 行 010 迁为 F 行）');
 insert into sys_menu values (1762000000000000011, '连接查询', 1761400000000020000, 51, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:connection:query', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '');
 insert into sys_menu values (1762000000000000012, '连接新增', 1761400000000020000, 52, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:connection:add', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '');
 insert into sys_menu values (1762000000000000013, '连接修改', 1761400000000020000, 53, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:connection:edit', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '');
@@ -137,7 +137,7 @@ insert into sys_menu values (1762000000000000015, '连接测试', 17614000000000
 -- ----------------------------
 -- ⑨ 执行（order 60~63）
 -- ----------------------------
-insert into sys_menu values (1762000000000000064, '执行记录列表查看', 1761400000000020000, 60, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:execution:list', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '执行记录列表接口载体（tabs 收敛后由原 C 行 060 迁 F 行）');
+insert into sys_menu values (1762000000000000064, '执行记录列表查看', 1761400000000020000, 60, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:execution:list', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '执行记录列表接口载体（由原 C 行 060 迁为 F 行）');
 insert into sys_menu values (1762000000000000061, '记录查询', 1761400000000020000, 61, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:execution:query', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '查询执行记录详情（总账+节点明细）');
 insert into sys_menu values (1762000000000000062, '手动执行/重跑', 1761400000000020000, 62, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:execution:execute', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '手动执行已发布链路/以历史入参重跑，均产生新记录');
 insert into sys_menu values (1762000000000000063, '保留期清理', 1761400000000020000, 63, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:execution:remove', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '手动物理清理过期执行记录（定时任务每天凌晨按保留期自动执行）');
@@ -145,14 +145,14 @@ insert into sys_menu values (1762000000000000063, '保留期清理', 17614000000
 -- ----------------------------
 -- ⑩ 监控（order 70~72）
 -- ----------------------------
-insert into sys_menu values (1762000000000000073, '指标列表查看', 1761400000000020000, 70, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:monitor:list', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '监控大盘列表接口载体（tabs 收敛后由原 C 行 070 迁 F 行）');
+insert into sys_menu values (1762000000000000073, '指标列表查看', 1761400000000020000, 70, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:monitor:list', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '监控大盘列表接口载体（由原 C 行 070 迁为 F 行）');
 insert into sys_menu values (1762000000000000071, '指标查询', 1761400000000020000, 71, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:monitor:query', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '查询大盘卡片/趋势/排行榜/错误流数据');
 insert into sys_menu values (1762000000000000072, '指标聚合', 1761400000000020000, 72, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:monitor:aggregate', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '手动触发指定小时指标聚合（定时任务每小时自动执行）');
 
 -- ----------------------------
 -- ⑪ 告警（order 80~85）
 -- ----------------------------
-insert into sys_menu values (1762000000000000081, '告警列表查看', 1761400000000020000, 80, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:alert:list', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '告警管理列表接口载体（tabs 收敛后由原 C 行 075 迁 F 行）');
+insert into sys_menu values (1762000000000000081, '告警列表查看', 1761400000000020000, 80, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:alert:list', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '告警管理列表接口载体（由原 C 行 075 迁为 F 行）');
 insert into sys_menu values (1762000000000000076, '告警查询', 1761400000000020000, 81, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:alert:query', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '查询告警规则与告警记录');
 insert into sys_menu values (1762000000000000077, '告警新增', 1761400000000020000, 82, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:alert:add', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '新增告警规则');
 insert into sys_menu values (1762000000000000078, '告警修改', 1761400000000020000, 83, '', '', '', 'N', 'Y', 'F', '0', '0', 'databus:alert:edit', '#', '', '', NULL, NULL, sysdate(), NULL, NULL, '修改告警规则');

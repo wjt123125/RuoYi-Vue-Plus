@@ -1,6 +1,5 @@
 -- ----------------------------
 -- 数据总线链路定义表 databus_chain
--- 阶段 1A 建表，2026-09-22 按设计文档 §4.2 沉淀完整 DDL：
 -- 轻量单表模式（status 三态：DRAFT 草稿 / ENABLED 已发布 / DISABLED 已下线），
 -- 草稿与发布共用一份 el_expression + canvas_data，发布即固化当前编排为运行版本，
 -- 改了就得重发才生效；version 每次发布递增，但不存历史快照（MVP 拍板不做版本历史）。
@@ -18,14 +17,14 @@ create table databus_chain (
     canvas_data       text            default null               comment '画布 JSON（VueFlow nodes/edges 序列化，编辑器还原用）',
     cmp_property      text            default null               comment '画布逻辑组件树 JSON（CmpProperty 序列化，EL 权威源的输入；发布时据此提取脚本节点推 lf_script）',
     log_level         varchar(16)     default 'BASIC'            comment '执行记录档位（OFF/BASIC/FULL，默认 BASIC；OFF 不落库，BASIC 仅执行级，FULL 含节点级每步 IO）',
-    input_params      text            default null               comment '链路入参登记表 JSON（ChainInputParam 列表：路径/类型/默认值/必填，2026-09-27 增）',
+    input_params      text            default null               comment '链路入参登记表 JSON（ChainInputParam 列表：路径/类型/默认值/必填）',
     variables         text            default null               comment '变量清单 JSON（ChainVariable 列表：名字/类型/来源 INPUT|BIND|COMPUTED/绑定源/必填/默认值）',
-    directory_id      bigint(20)      default null               comment '所属目录id（null=未归组，链路工作台树兜底为未归组虚拟节点；2026-10-08 增）',
-    source_chain_id   bigint(20)     default null               comment '市场安装fork品溯源：源链id（NULL=原生链；链路安装全fork级联副本记源链，撞名复用判同源用，2026-10-23 增 decisions §十四-2）',
-    is_template       char(1)         default '0'                comment '是否精选模板（0否 1是，2026-09-30 增；模板恒为草稿，不可发布）',
+    directory_id      bigint(20)      default null               comment '所属目录id（null=未归组，链路工作台树兜底为未归组虚拟节点）',
+    source_chain_id   bigint(20)     default null               comment '市场安装fork品溯源：源链id（NULL=原生链；链路安装全fork级联副本记源链，撞名复用判同源用）',
+    is_template       char(1)         default '0'                comment '是否精选模板（0否 1是；模板恒为草稿，不可发布）',
     template_desc     varchar(500)    default null               comment '模板说明（适用场景/前置条件，模板库卡片展示，标记模板时必填）',
     template_sort     int(11)         default 0                  comment '模板排序（升序，值小在前，默认 0；同值按 update_time desc）',
-    owner_type        varchar(16)     not null default 'USER'    comment '归属类型（SYSTEM 系统资源/USER 用户资源；上架权限判据，2026-11-05 增）',
+    owner_type        varchar(16)     not null default 'USER'    comment '归属类型（SYSTEM 系统资源/USER 用户资源；上架权限判据）',
     create_dept       bigint(20)      default null               comment '创建部门',
     create_by         bigint(20)      default null              comment '创建者',
     create_time       datetime        default null              comment '创建时间',
@@ -40,7 +39,7 @@ create table databus_chain (
 
 -- ----------------------------
 -- 菜单与权限：正本已收敛至 script/sql/databus_menu.sql
---   （2026-10-23 tabs 收敛终态，全量重建型：开头按三段 id 范围清旧、再全量 insert，
+--   （全量重建型：开头按三段 id 范围清旧、再全量 insert，
 --   1 条 M 目录 20000 + 54 条 F 行直接挂靠，含 5 条 list 载体行；本脚本只管 DDL 与字典数据）
 -- ----------------------------
 

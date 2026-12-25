@@ -1,6 +1,6 @@
 -- ----------------------------
 -- 链路运行文件台账 databus_file / databus_execution_file
--- 2026-12-06 按 docs/databus-file-io-plan.md 落地「引用式文件输入/输出」：
+-- 按 docs/databus-file-io-plan.md 落地「引用式文件输入/输出」：
 --   * 上下文只放描述符 {"$file":"<fileId>"}，字节存对象存储（私有桶），
 --     组件边界由 DatabusFileAccess 按需物化；
 --   * databus_file 是文件元数据唯一台账，执行与文件多对多由 databus_execution_file 记录；

@@ -1,5 +1,5 @@
 -- ----------------------------
--- 连接器资源化脚本 databus_connector.sql（2026-10-23 万物皆包，databus-material-market.md §十五）
+-- 连接器资源化脚本 databus_connector_def.sql（databus-material-market.md §十五）
 -- 承载连接器运行层台账（与市场层 databus_market_item 解耦，§15.4 两层状态机）：
 --   ① databus_connector_def  一行＝一个连接器类型（type 全局唯一），管运行层
 --      PENDING / ENABLED / DISABLED / DEPRECATED；manifest 快照驱动连接管理页动态表单
@@ -31,7 +31,7 @@ create table databus_connector_def (
     package_path        varchar(255) default null              comment 'zip 落盘目录（plugins/{type}/{version}）',
     status              varchar(16)  not null                  comment '运行层状态（PENDING / ENABLED / DISABLED / DEPRECATED）',
     source              varchar(16)  not null                  comment '来源（MARKET / UPLOAD / AI / ADMIN / DEV）',
-    owner_type          varchar(16)  not null default 'USER'   comment '归属类型（SYSTEM 系统资源/USER 用户资源；上架权限判据，2026-11-05 增）',
+    owner_type          varchar(16)  not null default 'USER'   comment '归属类型（SYSTEM 系统资源/USER 用户资源；上架权限判据）',
     verified            tinyint(1)   not null default 0        comment '信任档（审批人审核时勾选，§1.3；true 放开试连异常回显与私网豁免）',
     create_by           bigint(20)   default null              comment '上传者id',
     create_time         datetime     default null              comment '创建时间',

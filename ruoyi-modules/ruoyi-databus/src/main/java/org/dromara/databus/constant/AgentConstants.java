@@ -199,6 +199,16 @@ public final class AgentConstants {
      */
     public static final String TOOL_EXECUTION_RECORD_READ = "databus_execution_record_read";
 
+    /**
+     * 检索链路执行记录（按链路 / 状态 / 时间窗找记录，只回摘要行）
+     */
+    public static final String TOOL_EXECUTION_RECORD_SEARCH = "databus_execution_record_search";
+
+    /**
+     * 读取监控指标（概览 / 趋势 / 排行 / 错误流 / 链路健康）
+     */
+    public static final String TOOL_MONITOR_METRIC_READ = "databus_monitor_metric_read";
+
     /* ---------------- 权限码 ---------------- */
 
     /**
@@ -230,6 +240,16 @@ public final class AgentConstants {
      * 执行记录查询权限点（读取执行记录工具复用）
      */
     public static final String PERMISSION_EXECUTION_QUERY = "databus:execution:query";
+
+    /**
+     * 执行记录列表权限点（检索执行记录工具复用）
+     */
+    public static final String PERMISSION_EXECUTION_LIST = "databus:execution:list";
+
+    /**
+     * 监控查询权限点（读取监控指标工具复用）
+     */
+    public static final String PERMISSION_MONITOR_QUERY = "databus:monitor:query";
 
     /* ---------------- 工具回执错误码 ---------------- */
 

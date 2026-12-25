@@ -4,7 +4,8 @@ import org.dromara.databus.agent.run.AgentRunContext;
 import org.dromara.databus.agent.event.AgentEventPublisher;
 import org.dromara.databus.agent.support.AgentGuard;
 import lombok.RequiredArgsConstructor;
-import static org.dromara.databus.agent.tool.AgentToolText.trimToNull;
+import static org.dromara.databus.agent.support.AgentToolText.formatTime;
+import static org.dromara.databus.agent.support.AgentToolText.trimToNull;
 import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.databus.domain.bo.DatabusChainBo;
 import org.dromara.databus.domain.vo.DatabusChainVo;
@@ -17,8 +18,6 @@ import org.dromara.databus.service.IDatabusAgentSnapshotService;
 import org.dromara.databus.service.IDatabusChainService;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -39,8 +38,6 @@ import static org.dromara.databus.constant.CommonConstants.STATUS_DRAFT;
 @Component
 @RequiredArgsConstructor
 public class AgentChainDraftToolSupport {
-
-    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final AgentGuard agentGuard;
     private final IDatabusChainService chainService;
@@ -176,10 +173,6 @@ public class AgentChainDraftToolSupport {
             payload.put("warning", "已覆盖他人改动");
         }
         return payload;
-    }
-
-    private static String formatTime(LocalDateTime time) {
-        return time == null ? null : TIME_FORMATTER.format(time);
     }
 
     private static CmpProperty parseTree(String json) {

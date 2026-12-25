@@ -290,7 +290,8 @@ databus:
   # AI 助手（左侧栏对话）：只经 SnailAI OpenAPI 流式对话，工具跑在本应用进程内（@Tool Bean）。
   agent:
     # SnailAI「智能体管理」里该应用的智能体 id，OpenAPI 对话必填；未配置时对话接口只报错、不影响其余功能
-    agent-id: 1
+    # 取 databus_agent_seed.sql 建的「数据总线助手」9001；id=1 是平台自带的「智测先锋专家」，没有数据总线工具与纪律
+    agent-id: 9001
     # 内部工具智能体 id：run 结束后生成会话标题与追问建议；不配则标题保持首问截断、建议不展示
     utility-agent-id: 9002
     # 是否生成追问建议（自动标题不受此开关影响）

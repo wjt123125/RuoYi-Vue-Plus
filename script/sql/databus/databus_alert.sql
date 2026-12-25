@@ -1,5 +1,5 @@
 -- ----------------------------
--- 数据总线告警引擎（阶段5 + 多渠道扩展）规则表 + 记录表（菜单正本见 script/sql/databus_menu.sql）
+-- 数据总线告警规则表 + 记录表（菜单正本见 script/sql/databus_menu.sql）
 -- 评估源：databus_execution（执行级总账）；评估时机：每分钟扫描启用规则（Spring @Scheduled，见 DatabusAlertEvaluateJob）。
 --   防死循环：trigger_source='ALERT'（告警通知链自己产生的执行）不参与评估，见 databus_execution.sql。
 -- 规则类型：CONSECUTIVE_FAILURE（窗口内最近 N 次执行全部失败）/ SUCCESS_RATE（窗口内成功率低于阈值）。
@@ -67,6 +67,6 @@ create table databus_alert_record (
 
 -- ----------------------------
 -- 菜单与权限：正本已收敛至 script/sql/databus_menu.sql
---   （2026-10-23 tabs 收敛终态，全量重建型：开头按三段 id 范围清旧、再全量 insert，
+--   （全量重建型：开头按三段 id 范围清旧、再全量 insert，
 --   1 条 M 目录 20000 + 54 条 F 行直接挂靠，含 5 条 list 载体行；本脚本只管 DDL）
 -- ----------------------------

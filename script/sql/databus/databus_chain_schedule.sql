@@ -1,6 +1,6 @@
 -- ----------------------------
--- 数据总线链路定时调度配置表 databus_chain_schedule（阶段 7）
--- 2026-12-02 按 docs/databus-chain-schedule-plan.md §4 建表。
+-- 数据总线链路定时调度配置表 databus_chain_schedule
+-- 按 docs/databus-chain-schedule-plan.md §4 建表。
 --
 -- 设计取舍（为什么不是每条链路在 SnailJob 建任务）：
 --   · 调度配置是用户随时增删的业务数据，而 SnailJob 的模型是「开发者注册固定任务、运维管理」，
@@ -49,7 +49,7 @@ create table databus_chain_schedule (
 ) engine=innodb comment='数据总线链路定时调度配置';
 
 -- ----------------------------
--- 存量库升级说明：本表为阶段 7 新增，直接执行本脚本即可；
+-- 存量库升级说明：本表为新增表，直接执行本脚本即可；
 -- databus_execution.trigger_source 为 varchar(16)，新增取值 SCHEDULED 不需要改表结构，
 -- 仅列注释同步补充（重建注释可选）：
 --   alter table databus_execution modify column trigger_source varchar(16) not null default 'MANUAL'

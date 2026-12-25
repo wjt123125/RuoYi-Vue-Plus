@@ -1,7 +1,7 @@
 -- ----------------------------
 -- 组件↔连接器依赖关系表 databus_component_connector_dep.sql
--- 2026-10-30 阶段 B 第 9 步新建（施工依据 docs/databus-jdbc-connector-plan.md §10.2 ③；
---   设计出处 docs/databus-material-market.md §15.12.3 / §15.12.5 / §15.12.7 / §15.12.9）。
+-- 建表依据 docs/databus-jdbc-connector-plan.md §10.2 ③；
+--   设计出处 docs/databus-material-market.md §15.12.3 / §15.12.5 / §15.12.7 / §15.12.9。
 --
 -- 内容：一张关系表 DDL，**不含 seed**——存量 15 行依赖灌在 databus_component_seed.sql ③ 段。
 --   两文件是两种幂等模式（本文件 drop + 全量重建，seed 文件 insert ignore），

@@ -1,6 +1,6 @@
 -- ----------------------------
 -- AI agent 三表 databus_agent_run / databus_agent_step / databus_agent_message
--- 2026-11-10 按设计文档 §16.1 建表（切片 1：说话 + 落账，快照表随切片 3 再加）：
+-- 每张表的作用：
 --   run     一次 AI 干活（身份与权限快照、run 句柄、TTL、seq 号源）
 --   step    每次工具调用一条，审计用
 --   message 推给前端的文字记录，同时与 step 共用 run.next_seq 号源
@@ -119,9 +119,9 @@ create table if not exists databus_agent_conversation_meta (
     key idx_conv_meta_bind (bind_type, bind_id)
 ) engine=innodb comment = 'AI agent 会话覆盖信息（标题/置顶/软删/工作区/绑定）';
 
--- 会话级操作审批模式（阶段六）：一个会话一行，未落行按 MANUAL 处理。
+-- 会话级操作审批模式：一个会话一行，未落行按 MANUAL 处理。
 -- 不并入 databus_agent_conversation_meta：审批模式是「本次会话怎么执行」的运行策略，
--- 与会话展示覆盖项（标题/置顶/软删）生命周期不同，且阶段禁令不允许往 meta 表加列。
+-- 与会话展示覆盖项（标题/置顶/软删）生命周期不同，且 meta 表只存展示覆盖项，不承接运行策略。
 drop table if exists databus_agent_approval_setting;
 create table if not exists databus_agent_approval_setting (
     id              bigint(20)   not null auto_increment comment '主键',

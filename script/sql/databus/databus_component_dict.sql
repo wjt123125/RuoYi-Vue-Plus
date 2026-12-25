@@ -1,6 +1,6 @@
 -- ----------------------------
 -- 物料分类元数据字典 databus_component_dict.sql
--- 2026-10-07 元数据后端化（正本见 docs/wiki/databus-component-taxonomy-metadata.md §2）。
+-- 元数据后端化（正本见 docs/databus-component-taxonomy-metadata.md §2）。
 --
 -- 内容：两张字典表（面板分组 group / 业务域 domain）DDL + seed，同族同批故同文件。
 -- 目的：把前端硬编码的分组与业务域「中文名 / 色值 / 顺序 / 兜底域」落库为治理数据，
@@ -90,7 +90,7 @@ insert ignore into databus_component_group
   (1762000000001200006, 'subflow',  '子流程',     '#909399', 60, 'Y', sysdate(), '链路嵌套'),
   (1762000000001200007, 'business', '业务组件',   '#409eff', 70, 'Y', sysdate(), '业务物料，按 domain 二次分组');
 
--- AI 分组（阶段6 运行时 AI 节点：链路内 LLM 推理组件）
+-- AI 分组（运行时 AI 节点：链路内 LLM 推理组件）
 insert ignore into databus_component_group
   (id, group_key, group_name, color, sort, builtin, create_time, remark) values
   (1762000000001200008, 'ai', 'AI', '#8b5cf6', 80, 'N', sysdate(), 'AI 推理组件（运行时 LLM 节点）');

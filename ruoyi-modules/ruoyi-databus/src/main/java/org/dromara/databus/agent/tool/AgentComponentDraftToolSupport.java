@@ -6,7 +6,7 @@ import org.dromara.databus.agent.event.AgentCardChannel;
 import org.dromara.databus.agent.event.AgentCard;
 import org.dromara.databus.agent.support.AgentGuard;
 import lombok.RequiredArgsConstructor;
-import static org.dromara.databus.agent.tool.AgentToolText.trimToNull;
+import static org.dromara.databus.agent.support.AgentToolText.trimToNull;
 import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.databus.domain.bo.ScriptDraftBo;
 import org.dromara.databus.domain.vo.DatabusComponentVo;

@@ -8,7 +8,7 @@ import java.io.Serializable;
 /**
  * 链路执行记录分页查询业务对象。
  * <p>
- * 列表只做只读查询：链路编码模糊、状态精确、开始时间区间（字符串直传，
+ * 列表只做只读查询：链路 id 精确、链路编码模糊、状态精确、开始时间区间（字符串直传，
  * 格式 {@code yyyy-MM-dd HH:mm:ss}，MySQL between 可直接比较）。
  *
  * @author databus
@@ -18,6 +18,11 @@ public class DatabusExecutionBo implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
+
+    /**
+     * 链路 id（精确匹配；AI 检索执行记录工具用，列表接口同样可用）
+     */
+    private Long chainId;
 
     /**
      * 链路编码（模糊匹配）

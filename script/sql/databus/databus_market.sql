@@ -1,5 +1,5 @@
 -- ----------------------------
--- 物料市场脚本 databus_market.sql（2026-10-18 物料市场，databus-material-market.md §十/§十一/§十三）
+-- 物料市场脚本 databus_market.sql（databus-material-market.md §十/§十一/§十三）
 -- 承载工作台内「市场」tab 的唯一后端三表（市场菜单 F 行正本见 script/sql/databus_menu.sql）：
 --   ① databus_market_item      集市货架（一行＝一个已上架的组件/链路/连接器 + 展示信息 + 状态机 + 三计数缓存）
 --   ② databus_market_category  分类目录（多级平表，parent_id 自引用，前端组树）
@@ -106,7 +106,7 @@ create table databus_install (
 
 -- ----------------------------
 -- 菜单与权限：正本已收敛至 script/sql/databus_menu.sql
---   （2026-10-23 tabs 收敛终态，全量重建型：开头按三段 id 范围清旧、再全量 insert，
+--   （全量重建型：开头按三段 id 范围清旧、再全量 insert，
 --   1 条 M 目录 20000 + 54 条 F 行直接挂靠，含 5 条 list 载体行；本脚本只管 DDL 与种子数据）
 -- ----------------------------
 

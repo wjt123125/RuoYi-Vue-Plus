@@ -8,11 +8,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 补注册 SnailAI 会话上下文的 ThreadLocalAccessor（验证门 ⑥ 的前提）。
+ * 补注册 SnailAI 会话上下文的 ThreadLocalAccessor，让工具执行线程读得到 conversationId。
  * <p>
  * SnailAI 1.1.1 只调用了 {@code Hooks.enableAutomaticContextPropagation()}，
  * 但工程内没有 micrometer Spring Boot 自动装配包，accessor 不会自动注册；
- * 不注册则 gRPC 派回的工具线程读不到 conversationId，守卫 ② 必然拒绝。
+ * 不注册则 gRPC 派回的工具线程读不到 conversationId，身份守卫必然拒绝每一次工具调用。
  * <p>
  * Bean 初始化早于任何对话，因此在这里注册即可覆盖所有工具调用。
  *

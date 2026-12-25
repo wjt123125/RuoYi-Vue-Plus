@@ -180,8 +180,8 @@ class AgentMonitorMetricToolSupportTest {
         Map<String, Object> payload = support.doMonitorMetricRead("chainHealth", null, null, "unknown");
 
         assertTrue(items(payload).isEmpty());
-        assertTrue(String.valueOf(payload.get("message")).contains("unknown"));
-        assertTrue(String.valueOf(payload.get("message")).contains("databus_execution_record_search"));
+        assertTrue(String.valueOf(payload.get("hint")).contains("unknown"));
+        assertTrue(String.valueOf(payload.get("hint")).contains("databus_execution_record_search"));
     }
 
     private static ChainHealthVo health(String chainCode) {

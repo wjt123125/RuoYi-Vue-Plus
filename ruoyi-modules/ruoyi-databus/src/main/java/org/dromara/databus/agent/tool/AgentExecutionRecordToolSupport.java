@@ -25,8 +25,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.dromara.databus.agent.support.AgentToolText.TIME_FORMATTER;
-import static org.dromara.databus.agent.support.AgentToolText.formatTime;
+import static org.dromara.databus.util.DatabusTimeText.TIME_FORMATTER;
+import static org.dromara.databus.util.DatabusTimeText.formatTime;
 import static org.dromara.databus.constant.AgentConstants.MAX_ERROR_TEXT;
 import static org.dromara.databus.constant.AgentConstants.MAX_PAGE_SIZE;
 
@@ -89,7 +89,10 @@ public class AgentExecutionRecordToolSupport {
         Arrays.stream(TriggerSourceEnum.values()).map(TriggerSourceEnum::getCode).toList();
 
     /**
-     * 检索无结果时给模型的口径提示：查不到不等于没失败。
+     * 检索无结果时给模型的分析指引：查不到不等于没失败。
+     * <p>
+     * 放 {@code hint} 不放 {@code message}：hint 只给模型做分析用，不要原样转述给用户；
+     * message 留给该转述的事实与业务消息。
      */
     private static final String EMPTY_SEARCH_HINT = "窗口内没有匹配的执行记录。可能是这段时间确实没执行、"
         + "链路日志档为 OFF（不写记录）、记录已过 30 天保留期被清理，或筛选条件太窄；"
@@ -174,7 +177,7 @@ public class AgentExecutionRecordToolSupport {
         payload.put("hasMore", (long) number * size < page.getTotal());
         payload.put("items", items);
         if (items.isEmpty()) {
-            payload.put("message", EMPTY_SEARCH_HINT);
+            payload.put("hint", EMPTY_SEARCH_HINT);
         }
         return payload;
     }

@@ -163,8 +163,8 @@ class AgentExecutionRecordToolSupportTest {
             support.doExecutionRecordSearch(null, null, null, null, null, null, null);
 
         assertEquals(false, payload.get("hasMore"));
-        assertTrue(String.valueOf(payload.get("message")).contains("OFF"));
-        assertTrue(String.valueOf(payload.get("message")).contains("30 天"));
+        assertTrue(String.valueOf(payload.get("hint")).contains("OFF"));
+        assertTrue(String.valueOf(payload.get("hint")).contains("30 天"));
     }
 
     @Test

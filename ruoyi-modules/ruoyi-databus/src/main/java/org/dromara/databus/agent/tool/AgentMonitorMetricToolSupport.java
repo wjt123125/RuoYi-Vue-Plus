@@ -19,7 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.dromara.databus.agent.support.AgentToolText.formatTime;
+import static org.dromara.databus.util.DatabusTimeText.formatTime;
 import static org.dromara.databus.constant.AgentConstants.MAX_ERROR_TEXT;
 import static org.dromara.databus.constant.CommonConstants.METRIC_DEFAULT_HOURS;
 import static org.dromara.databus.constant.CommonConstants.METRIC_DEFAULT_STREAM_LIMIT;
@@ -243,7 +243,7 @@ public class AgentMonitorMetricToolSupport {
         payload.put("limit", limit);
         payload.put("total", items.size());
         payload.put("items", items);
-        payload.put("message", "错误流读实时总账，不受整点聚合延迟影响；每行 executionId 可直接喂给 "
+        payload.put("hint", "错误流读实时总账，不受整点聚合延迟影响；每行 executionId 可直接喂给 "
             + "databus_execution_record_read 看节点级明细。");
         return payload;
     }
@@ -284,7 +284,7 @@ public class AgentMonitorMetricToolSupport {
         }
         payload.put("items", items);
         if (items.isEmpty()) {
-            payload.put("message", code == null
+            payload.put("hint", code == null
                 ? "窗口内没有链路执行记录。"
                 : "窗口内链路 " + code + " 没有执行记录（也可能编码写错）；放宽 hours 再试，或先用 "
                     + "databus_execution_record_search 按 chainCode 查记录。");

@@ -108,6 +108,9 @@ public class DatabusAgentTools {
     @AgentToolStep(title = "检索链路", target = "keyword", fallback = "最近更新")
     @Tool(name = TOOL_CHAIN_SEARCH, description = "检索当前用户自己的链路（只读），用于找现成链路做参考。"
         + "返回 id、编码、名称、状态、版本、更新时间等摘要，不含画布与 EL。"
+        + "只列自己创建的链路，搜不到不等于链路不存在（可能是别人创建的、已删除的，或关键词不匹配），"
+        + "不要对用户说「这条链路不存在」。用户给的是确切编码时，先用 databus_execution_record_search(chainCode=编码) "
+        + "解析出 chainId，再用 databus_chain_get 试读，读不到会明确告诉你是不是归属问题。"
         + "身份由服务端会话绑定，不要传 userId 之类的身份参数。")
     public String chainSearch(
         @ToolParam(description = "链路名称或编码的关键词片段；留空按最近更新列出", required = false) String keyword,
@@ -197,6 +200,8 @@ public class DatabusAgentTools {
         + "triggerSource=ALERT 是告警通知链自己的执行，排查业务失败先排除。"
         + "查不到记录不等于没失败：日志档 OFF 不写记录、BASIC 档只有总账没有节点明细、过期会被清理、无权限会被拒绝，"
         + "照实说明是哪一种，不要编造。"
+        + "只知道链路编码、不知道 id 时，本工具会把编码精确解析成 chainId 并回在结果里（窗口内零记录也照回），"
+        + "可拿去 databus_chain_get 看结构；databus_chain_search 只列自己创建的链路，别人的链路在那里搜不到。"
         + "链路结构只有你自己创建的或模板链路能读；读不到时只按执行记录给结论并说明这一点，不要凭节点名猜结构。"
         + "需要执行记录列表权限。身份由服务端会话绑定，不要传 userId 之类的身份参数。")
     public String executionRecordSearch(

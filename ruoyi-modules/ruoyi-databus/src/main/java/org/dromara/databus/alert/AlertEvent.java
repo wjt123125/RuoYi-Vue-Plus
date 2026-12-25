@@ -9,8 +9,8 @@ import org.dromara.databus.enums.AlertStatusEnum;
 import java.io.Serial;
 import java.io.Serializable;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+
+import static org.dromara.databus.util.DatabusTimeText.formatTime;
 
 /**
  * 告警事件载荷：一次「触发」或「恢复」通知要说的全部事情。
@@ -29,11 +29,6 @@ public class AlertEvent implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
-
-    /**
-     * 时间格式（载荷里的时间一律格式化成字符串，接收方零转换）
-     */
-    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     /**
      * 告警记录id（databus_alert_record 主键，通知链可据此回查/回写）
@@ -133,8 +128,8 @@ public class AlertEvent implements Serializable {
         event.setWindowMinutes(rule.getWindowMinutes());
         event.setThresholdCount(rule.getThresholdCount());
         event.setThresholdRate(rule.getThresholdRate());
-        event.setTriggerTime(format(record.getTriggerTime()));
-        event.setRecoverTime(format(record.getRecoverTime()));
+        event.setTriggerTime(formatTime(record.getTriggerTime()));
+        event.setRecoverTime(formatTime(record.getRecoverTime()));
         event.setNotifyType(rule.getNotifyType());
         return event;
     }
@@ -146,10 +141,6 @@ public class AlertEvent implements Serializable {
      */
     public boolean isRecovered() {
         return AlertStatusEnum.RECOVERED.getCode().equals(status);
-    }
-
-    private static String format(LocalDateTime time) {
-        return time == null ? null : time.format(TIME_FORMATTER);
     }
 
     private static String typeInfo(String ruleType) {

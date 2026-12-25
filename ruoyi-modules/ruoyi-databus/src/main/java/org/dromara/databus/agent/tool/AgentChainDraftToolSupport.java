@@ -4,7 +4,7 @@ import org.dromara.databus.agent.run.AgentRunContext;
 import org.dromara.databus.agent.event.AgentEventPublisher;
 import org.dromara.databus.agent.support.AgentGuard;
 import lombok.RequiredArgsConstructor;
-import static org.dromara.databus.agent.support.AgentToolText.formatTime;
+import static org.dromara.databus.util.DatabusTimeText.formatTime;
 import static org.dromara.databus.agent.support.AgentToolText.trimToNull;
 import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.databus.domain.bo.DatabusChainBo;

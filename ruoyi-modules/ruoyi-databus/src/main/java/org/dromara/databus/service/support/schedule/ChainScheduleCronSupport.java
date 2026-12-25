@@ -13,9 +13,10 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+
+import static org.dromara.databus.util.DatabusTimeText.TIME_FORMATTER;
 
 /**
  * 定时调度的 Cron 校验与时间换算。
@@ -46,8 +47,6 @@ public class ChainScheduleCronSupport {
      * 校验采样次数（连续取 10 次判断最小相邻间隔）。
      */
     private static final int VALIDATE_SAMPLES = 10;
-
-    private static final DateTimeFormatter DISPLAY_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final DatabusScheduleProperties properties;
 
@@ -183,7 +182,7 @@ public class ChainScheduleCronSupport {
             if (next == null) {
                 break;
             }
-            result.add(next.format(DISPLAY_FORMAT));
+            result.add(TIME_FORMATTER.format(next));
             cursor = next;
         }
         return result;

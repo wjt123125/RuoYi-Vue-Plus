@@ -2,7 +2,7 @@ package org.dromara.databus.agent.tool;
 
 import org.dromara.databus.agent.run.AgentRunContext;
 import lombok.RequiredArgsConstructor;
-import static org.dromara.databus.agent.support.AgentToolText.formatTime;
+import static org.dromara.databus.util.DatabusTimeText.formatTime;
 import static org.dromara.databus.agent.support.AgentToolText.trimToNull;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.domain.PageResult;
@@ -61,6 +61,22 @@ public class AgentQueryToolSupport {
      */
     private static final int MAX_SCHEMA_COLUMNS_PER_TABLE = 100;
 
+    /**
+     * 链路检索无结果时给模型的分析指引。
+     * <p>
+     * 本工具固定只查当前用户自己创建的链路，空结果分不清「关键词不匹配」「别人创建的」「已删除」三种情况；
+     * 不补这句模型会对用户说「这条链路不存在」，把归属问题误报成数据问题。
+     * 出路是 record_search：它按编码精确解析 chainId 且不做归属过滤，零记录也照回 id。
+     * <p>
+     * 放 {@code hint} 不放 {@code message}，这两个字段的分工全模块统一：
+     * {@code hint} 是只给模型看的分析与行为约束，不要原样转述给用户；
+     * {@code message} 是该转述给用户的事实或业务消息（审批结论、草稿尚未生效之类）。
+     */
+    private static final String EMPTY_CHAIN_SEARCH_HINT = "本工具只返回当前用户自己创建的链路。搜不到有三种可能："
+        + "关键词不匹配、链路是别人创建的、链路已删除，不要据此对用户说「这条链路不存在」。"
+        + "用户给的是确切编码时，用 databus_execution_record_search(chainCode=编码) 取回解析出的 chainId"
+        + "（没有执行记录也会返回），再用 databus_chain_get 试读，读不到会明确告诉你是不是归属问题。";
+
     private final IDatabusChainService chainService;
     private final IDatabusComponentService componentService;
     private final IDatabusConnectionService connectionService;
@@ -95,7 +111,12 @@ public class AgentQueryToolSupport {
             item.put("updateTime", formatTime(vo.getUpdateTime()));
             items.add(item);
         }
-        return pagePayload(page.getTotal(), items, offset, size);
+        Map<String, Object> payload = pagePayload(page.getTotal(), items, offset, size);
+        // 只在带关键词时补口径：留空是「按最近更新列出」，空列表本来就正常，不构成歧义
+        if (page.getTotal() == 0 && kw != null) {
+            payload.put("hint", EMPTY_CHAIN_SEARCH_HINT);
+        }
+        return payload;
     }
 
     public Map<String, Object> doChainGet(AgentRunContext context, Long chainId) {
@@ -210,7 +231,7 @@ public class AgentQueryToolSupport {
         }
         Map<String, Object> payload = pagePayload(matched.size(), items, offset, size);
         if (matched.isEmpty()) {
-            payload.put("message", "没有匹配的已启用连接，不要编造 connectionId，"
+            payload.put("hint", "没有匹配的已启用连接，不要编造 connectionId，"
                 + "请让用户确认连接已创建并启用（连接器未装载时 connectorFamily 为空）。");
         }
         return payload;
@@ -283,7 +304,7 @@ public class AgentQueryToolSupport {
         payload.put("totalCount", items.size());
         payload.put("items", items);
         if (items.isEmpty()) {
-            payload.put("message", "没有匹配的连接器：平台未安装该类型连接器，请让用户到物料市场安装并启用后再建连接。");
+            payload.put("hint", "没有匹配的连接器：平台未安装该类型连接器，请让用户到物料市场安装并启用后再建连接。");
         }
         return payload;
     }
@@ -434,7 +455,7 @@ public class AgentQueryToolSupport {
         payload.put("connectorType", conn.getConnectorType());
         payload.put("dialect", mysql ? "mysql" : "postgresql");
         if (matched.isEmpty()) {
-            payload.put("message", "该连接下没有匹配的表：换个关键词，或直接问用户表名；不要臆造表名与字段。");
+            payload.put("hint", "该连接下没有匹配的表：换个关键词，或直接问用户表名；不要臆造表名与字段。");
         }
         return payload;
     }
